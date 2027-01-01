@@ -1,0 +1,1 @@
+"""Declarative Fastmail mailbox synchronization."""

@@ -97,3 +97,29 @@ Test the assembled result in Fastmail with overlapping matches, muted threads,
 spam, missing labels and both read and unread messages. Native address and
 substring tests can differ from indexed search on display names, punctuation
 and word boundaries. The local parser checks syntax only.
+
+## Changing labels
+
+Edit [mailboxes.toml](mailboxes.toml). Preserve existing IDs when renaming
+labels. A parent ID lets the [sync tool](tools/fastmail-sync/README.md)
+check the hierarchy before applying changes.
+
+Run the offline tests from the repository root.
+
+```sh
+cd tools/fastmail-sync
+uv sync --locked
+uv run pytest -m 'not live'
+```
+
+From the same directory, supply `FASTMAIL_API_TOKEN` through a secret
+manager and review the read-only plan.
+
+```sh
+uv run mailbox-sync plan --file ../../mailboxes.toml
+```
+
+**Removing a custom label from the file requests deletion and may delete
+mail.** Review every deletion before running the manual
+[apply workflow](.github/workflows/apply.yml) on `main`. The workflow
+updates mailboxes and records assigned IDs. Sieve deployment is separate.

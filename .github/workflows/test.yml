@@ -15,7 +15,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4.2.0
+      - run: uv sync --locked
+        working-directory: tools/fastmail-sync
       - name: Check Sieve ordering, label references and private rendering
         run: python tools/test_render_sieve.py
       - name: Parse both Fastmail custom sections
         run: uv run --script tools/format_sieve.py --check-render
+      - run: uv run pytest
+        working-directory: tools/fastmail-sync
+      - run: uv run mypy src tests
+        working-directory: tools/fastmail-sync

@@ -7,3 +7,6 @@ public. Review personal aliases and account identifiers before publishing.
 Keep private renders out of Git and logs.
 
 Deploy only with Evan’s explicit permission.
+
+Review the mailbox plan before an authorized apply. Live tests create and
+delete remote mailboxes.
