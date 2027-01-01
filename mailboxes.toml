@@ -1,0 +1,202 @@
+# Fastmail custom labels. Parent IDs preserve the paths used by Sieve.
+
+# 01 Finance
+[[mailboxes]]
+name = "01 Finance"
+id = "PDUw"
+
+# 01 Finance/Banking
+[[mailboxes]]
+name = "Banking"
+id = "P4lF"
+parentId = "PDUw"
+
+# 01 Finance/Carta Notifications
+[[mailboxes]]
+name = "Carta Notifications"
+id = "P6y7"
+parentId = "PDUw"
+
+# 01 Finance/Credit Card
+[[mailboxes]]
+name = "Credit Card"
+id = "PDSk"
+parentId = "PDUw"
+
+# 01 Finance/Credit Card/Savor
+[[mailboxes]]
+name = "Savor"
+id = "PDOs"
+parentId = "PDSk"
+
+# 01 Finance/Credit Card/Savor/Transactions
+[[mailboxes]]
+name = "Transactions"
+id = "PDPc"
+parentId = "PDOs"
+
+# 01 Finance/Credit Card/Savor/Virtual Cards
+[[mailboxes]]
+name = "Virtual Cards"
+id = "PDQN"
+parentId = "PDOs"
+
+# 01 Finance/Credit Card/Venture X
+[[mailboxes]]
+name = "Venture X"
+id = "P2Zw"
+parentId = "PDSk"
+
+# 01 Finance/Credit Card/Venture X/Transactions
+[[mailboxes]]
+name = "Transactions"
+id = "P2Og"
+parentId = "P2Zw"
+
+# 01 Finance/Credit Card/Venture X/Virtual Cards
+[[mailboxes]]
+name = "Virtual Cards"
+id = "P2aB"
+parentId = "P2Zw"
+
+# 01 Finance/Credit Reports
+[[mailboxes]]
+name = "Credit Reports"
+id = "P70-"
+parentId = "PDUw"
+
+# 01 Finance/Schwab
+[[mailboxes]]
+name = "Schwab"
+id = "P5I7"
+parentId = "PDUw"
+
+# 02 Receipts
+[[mailboxes]]
+name = "02 Receipts"
+id = "P2c3"
+
+# 02 Receipts/Apple
+[[mailboxes]]
+name = "Apple"
+id = "P3aw"
+parentId = "P2c3"
+
+# 02 Receipts/DoorDash
+[[mailboxes]]
+name = "DoorDash"
+id = "PE3V"
+parentId = "P2c3"
+
+# 02 Receipts/Ride Share
+[[mailboxes]]
+name = "Ride Share"
+id = "PAt7"
+parentId = "P2c3"
+
+# 02 Receipts/Ride Share/Lyft Bike
+[[mailboxes]]
+name = "Lyft Bike"
+id = "PCrJ"
+parentId = "PAt7"
+
+# 02 Receipts/Ride Share/Lyft Ride
+[[mailboxes]]
+name = "Lyft Ride"
+id = "PCs3"
+parentId = "PAt7"
+
+# 02 Receipts/Ride Share/Uber Ride
+[[mailboxes]]
+name = "Uber Ride"
+id = "PCso"
+parentId = "PAt7"
+
+# 02 Receipts/Square
+[[mailboxes]]
+name = "Square"
+id = "P2co"
+parentId = "P2c3"
+
+# 03 Reservations
+[[mailboxes]]
+name = "03 Reservations"
+id = "P3LF"
+
+# 03 Reservations/Car Rentals
+[[mailboxes]]
+name = "Car Rentals"
+id = "PE1Z"
+parentId = "P3LF"
+
+# 03 Reservations/Flights
+[[mailboxes]]
+name = "Flights"
+id = "P3M-"
+parentId = "P3LF"
+
+# 03 Reservations/Hotels
+[[mailboxes]]
+name = "Hotels"
+id = "P3Mk"
+parentId = "P3LF"
+
+# 03 Reservations/Restaurants
+[[mailboxes]]
+name = "Restaurants"
+id = "P3NV"
+parentId = "P3LF"
+
+# 04 Orders
+[[mailboxes]]
+name = "04 Orders"
+id = "P3do"
+
+# 04 Orders/Confirmation
+[[mailboxes]]
+name = "Confirmation"
+id = "P3fZ"
+parentId = "P3do"
+
+# 04 Orders/Shipping
+[[mailboxes]]
+name = "Shipping"
+id = "P3eo"
+parentId = "P3do"
+
+# 05 Notifications
+[[mailboxes]]
+name = "05 Notifications"
+id = "PJRZ"
+
+# 05 Notifications/GitHub Actions
+[[mailboxes]]
+name = "GitHub Actions"
+id = "PIrJ"
+parentId = "PJRZ"
+
+# 05 Notifications/One-Time Codes
+[[mailboxes]]
+name = "One-Time Codes"
+id = "P2iV"
+parentId = "PJRZ"
+
+# Cigna Claims
+[[mailboxes]]
+name = "Cigna Claims"
+id = "P4F-"
+
+# Music
+[[mailboxes]]
+name = "Music"
+id = "P3wF"
+
+# Software Releases
+[[mailboxes]]
+name = "Software Releases"
+id = "PC_V"
+
+# USPS Informed Delivery
+[[mailboxes]]
+name = "USPS Informed Delivery"
+id = "P4uR"

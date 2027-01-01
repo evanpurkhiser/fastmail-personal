@@ -1,0 +1,206 @@
+from dataclasses import dataclass, field
+
+from dataclasses_json import config
+from jmapc import Client, Mailbox
+from jmapc.errors import Error
+from jmapc.methods import (
+    MailboxGet,
+    MailboxGetResponse,
+    MailboxSet,
+    MailboxSetResponse,
+    Method,
+    ResponseOrError,
+)
+
+from .models import (
+    ApplyResult,
+    Binding,
+    ErrorCode,
+    Failure,
+    Plan,
+    RemoteMailbox,
+    Snapshot,
+    SyncError,
+)
+
+PROPERTIES = ["id", "name", "parentId", "role", "sortOrder", "totalEmails", "myRights"]
+
+
+@dataclass
+class WireMailbox(Mailbox):
+    sort_order: int | None = None
+    my_rights: dict[str, bool] | None = None
+
+
+def _decode_mailboxes(rows: list[dict[str, object]]) -> list[Mailbox]:
+    return [WireMailbox.from_dict(row) for row in rows]
+
+
+@dataclass
+class WireGetResponse(MailboxGetResponse):
+    """Extend jmapc's process-wide decoder while preserving partial responses.
+
+    jmapc registers response subclasses globally and discards unknown properties.
+    Keep the stock response/model contract for other callers, retain myRights,
+    and validate the sync-specific requirements at the adapter boundary.
+    """
+
+    data: list[Mailbox] = field(
+        metadata=config(field_name="list", decoder=_decode_mailboxes)
+    )
+
+
+def _remote_mailbox(mailbox: Mailbox) -> RemoteMailbox:
+    if (
+        not isinstance(mailbox, WireMailbox)
+        or not mailbox.id
+        or mailbox.name is None
+        or mailbox.sort_order is None
+        or mailbox.total_emails is None
+        or mailbox.my_rights is None
+    ):
+        raise SyncError(ErrorCode.API, "Incomplete Mailbox/get object.")
+
+    return RemoteMailbox(
+        id=mailbox.id,
+        name=mailbox.name,
+        sort_order=mailbox.sort_order,
+        parent_id=mailbox.parent_id,
+        role=mailbox.role,
+        total_emails=mailbox.total_emails,
+        may_delete=mailbox.my_rights.get("mayDelete", False),
+        may_rename=mailbox.my_rights.get("mayRename", False),
+    )
+
+
+@dataclass(slots=True)
+class FastmailAPI:
+    client: Client = field(repr=False)
+
+    @classmethod
+    def from_token(cls, token: str) -> FastmailAPI:
+        return cls(Client.create_with_api_token("api.fastmail.com", token))
+
+    def close(self) -> None:
+        self.client.requests_session.close()
+
+    def _request(self, method: Method) -> ResponseOrError:
+        try:
+            return self.client.request(method, single_response=True)
+        except Exception as error:
+            # HTTP exceptions may retain authenticated requests. Never render them.
+            raise SyncError(
+                ErrorCode.API, f"JMAP request failed ({type(error).__name__})."
+            ) from None
+
+    def get(self) -> Snapshot:
+        response = self._request(MailboxGet(ids=None, properties=PROPERTIES))
+
+        if isinstance(response, Error):
+            raise SyncError(ErrorCode.API, f"Mailbox/get failed: {response.type}")
+
+        if (
+            not isinstance(response, WireGetResponse)
+            or not response.state
+            or not response.account_id
+        ):
+            raise SyncError(ErrorCode.API, "Incomplete Mailbox/get response.")
+
+        if response.not_found:
+            raise SyncError(ErrorCode.API, "Mailbox/get returned missing objects.")
+
+        rows = tuple(_remote_mailbox(mailbox) for mailbox in response.data)
+
+        if len({m.id for m in rows}) != len(rows):
+            raise SyncError(ErrorCode.API, "Mailbox/get returned duplicate IDs.")
+
+        return Snapshot(
+            account_id=response.account_id,
+            state=response.state,
+            mailboxes=rows,
+        )
+
+    def apply(self, plan: Plan) -> ApplyResult:
+        if not plan.has_writes:
+            return ApplyResult()
+
+        if plan.account_id != self.client.account_id:
+            raise SyncError(ErrorCode.CONFLICT, "Plan belongs to another account.")
+
+        count = len(plan.creates) + len(plan.updates) + len(plan.deletes)
+
+        if count > self.client.jmap_session.capabilities.core.max_objects_in_set:
+            raise SyncError(ErrorCode.CONFIG, "Plan exceeds the server's batch limit.")
+
+        response = self._request(
+            MailboxSet(
+                if_in_state=plan.state,
+                create={
+                    f"new{c.index}": Mailbox(
+                        name=c.spec.name,
+                        sort_order=c.spec.sort_order,
+                        is_subscribed=True,
+                    )
+                    for c in plan.creates
+                }
+                or None,
+                update={u.id: dict(u.fields) for u in plan.updates} or None,
+                destroy=[m.id for m in plan.deletes] or None,
+                on_destroy_remove_emails=bool(plan.deletes),
+            )
+        )
+
+        if isinstance(response, Error):
+            code = (
+                ErrorCode.CONFLICT
+                if response.type == "stateMismatch"
+                else ErrorCode.API
+            )
+            raise SyncError(code, f"Mailbox/set failed: {response.type}")
+
+        if not isinstance(response, MailboxSetResponse):
+            raise SyncError(ErrorCode.API, "Unexpected Mailbox/set response.")
+
+        return decode_set_result(plan, response)
+
+
+def decode_set_result(plan: Plan, response: MailboxSetResponse) -> ApplyResult:
+    bindings: list[Binding] = []
+    failures: list[Failure] = []
+
+    for creation in plan.creates:
+        reference = f"new{creation.index}"
+        created = (response.created or {}).get(reference)
+
+        if created is not None and created.id:
+            bindings.append(Binding(creation.index, created.id))
+            continue
+
+        error = (response.not_created or {}).get(reference)
+        failures.append(
+            Failure("create", reference, error.type if error else "missingResult")
+        )
+
+    updated = frozenset(response.updated or {})
+    deleted = frozenset(response.destroyed or [])
+
+    for update in plan.updates:
+        if update.id not in updated:
+            error = (response.not_updated or {}).get(update.id)
+            failures.append(
+                Failure("update", update.id, error.type if error else "missingResult")
+            )
+
+    for mailbox in plan.deletes:
+        if mailbox.id not in deleted:
+            error = (response.not_destroyed or {}).get(mailbox.id)
+            failures.append(
+                Failure("delete", mailbox.id, error.type if error else "missingResult")
+            )
+
+    return ApplyResult(
+        bindings=tuple(bindings),
+        failures=tuple(failures),
+        updated=updated,
+        deleted=deleted,
+    )

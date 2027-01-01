@@ -1,0 +1,45 @@
+# Booking.com hotel confirmations and payment updates
+if allof(
+  address :is "From" "noreply@booking.com",
+  header :contains "Subject" [
+    "Your booking is confirmed",
+    "here's a payment update from"
+  ]
+) {
+  fileinto :copy "INBOX.03 Reservations.Hotels";
+}
+
+# Hertz car rental confirmations
+if allof(
+  address :is "From" "reservations@emails.hertz.com",
+  string :is "${service}" "hertz",
+  header :contains "Subject" "thanks for booking"
+) {
+  fileinto :copy "INBOX.03 Reservations.Car Rentals";
+}
+
+# Restaurant reservations
+if anyof(
+  allof(
+    address :is "From" "noreply@tabelog.com",
+    header :contains "Subject" "[Reservation Confirmed]"
+  ),
+  allof(
+    address :is "From" "no-reply@tablecheck.com",
+    header :contains "Subject" "Reservation booked at"
+  ),
+  allof(
+    address :is "From" "noreply@toreta.info",
+    header :contains "Subject" "Your completed web reservation"
+  ),
+  allof(
+    address :is "From" "reserve@retty.me",
+    header :contains "Subject" "Retty Reservation"
+  ),
+  allof(
+    address :is "From" "noreply@resy.com",
+    header :contains "Subject" "Your reservation at"
+  )
+) {
+  fileinto :copy "INBOX.03 Reservations.Restaurants";
+}

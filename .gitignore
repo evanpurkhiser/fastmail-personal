@@ -1,0 +1,6 @@
+.env
+.env.*
+mise.local.toml
+*.private.sieve
+__pycache__/
+vars.sieve

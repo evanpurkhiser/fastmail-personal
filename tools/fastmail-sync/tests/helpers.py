@@ -1,0 +1,31 @@
+from fastmail_sync.models import RemoteMailbox, Snapshot
+
+
+def mailbox(
+    mailbox_id: str = "one",
+    name: str = "Receipts",
+    *,
+    parent_id: str | None = None,
+    role: str | None = None,
+    total_emails: int = 0,
+    may_delete: bool = True,
+    may_rename: bool = True,
+) -> RemoteMailbox:
+    return RemoteMailbox(
+        id=mailbox_id,
+        name=name,
+        sort_order=10,
+        parent_id=parent_id,
+        role=role,
+        total_emails=total_emails,
+        may_delete=may_delete,
+        may_rename=may_rename,
+    )
+
+
+def snapshot(*mailboxes: RemoteMailbox) -> Snapshot:
+    return Snapshot(
+        account_id="account",
+        state="state1",
+        mailboxes=mailboxes,
+    )

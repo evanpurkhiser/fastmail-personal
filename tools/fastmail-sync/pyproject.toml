@@ -1,0 +1,35 @@
+[project]
+name = "fastmail-sync"
+version = "0.1.0"
+description = "Declarative Fastmail mailbox configuration"
+requires-python = ">=3.14"
+dependencies = [
+    "dataclasses-json>=0.6,<0.7",
+    "jmapc>=0.3,<0.4",
+    "tomlkit>=0.13,<1",
+]
+
+[project.scripts]
+mailbox-sync = "fastmail_sync.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest>=9,<10", "ruff>=0.15,<1", "mypy>=1.19,<2"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+
+[tool.ruff]
+target-version = "py314"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: isolated integration tests against Fastmail"]
