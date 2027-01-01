@@ -19,3 +19,21 @@ exempt. Mail with another label survives when the expiring label is removed.
 | 05 Notifications | [GitHub Actions](sieve/notifications.sieve), [one-time codes](sieve/codes.sieve), [Apple alerts](sieve/apple-alerts.sieve) |
 | Account security | [Routine sign-in notices](sieve/security.sieve) |
 | Other labels | [Cigna](sieve/cigna-claims.sieve), [music](sieve/music.sieve), [software releases](sieve/software-releases.sieve), [USPS](sieve/usps-informed-delivery.sieve) |
+
+## How delivery works
+
+Fastmail still runs the live filters. The proposed configuration uses two
+custom Sieve sections around Fastmail’s built-in delivery logic.
+
+1. The middle section sets private variables and labels flights. It archives
+   routine sign-ins and trashes Apple sound alerts before calendar processing.
+   Each early action checks for spam.
+2. Fastmail handles thread flags, spam, Trash and calendar updates.
+3. The bottom section runs the remaining filters. A plain `fileinto` cancels
+   implicit Inbox delivery. Muted threads suppress notification requests.
+
+In local Cyrus tests, Fastmail’s delivery logic filed muted mail into Archive
+before the bottom section ran. That copy can outlive an expiring label.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for editing, local checks and
+deployment guidance.
