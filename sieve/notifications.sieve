@@ -35,7 +35,7 @@ if allof(
 
 # Archive The RealReal digests
 if allof(
-  address :is "From" "therealrealservice@e.therealreal.com",
+  string :is "${service}" "therealreal.store",
   header :is "Subject" "Here's the Latest"
 ) {
   addflag "\\Seen";
