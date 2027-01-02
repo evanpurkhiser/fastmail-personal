@@ -1,19 +1,5 @@
 from dataclasses import dataclass, field
-from enum import StrEnum
 from typing import Protocol, TypedDict
-
-
-class ErrorCode(StrEnum):
-    CONFIG = "config"
-    CONFLICT = "conflict"
-    API = "api"
-    VERIFICATION = "verification"
-
-
-class SyncError(Exception):
-    def __init__(self, code: ErrorCode, message: str) -> None:
-        self.code = code
-        super().__init__(message)
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +79,7 @@ class Plan:
     updates: tuple[Update, ...] = ()
     deletes: tuple[RemoteMailbox, ...] = ()
     bindings: tuple[Binding, ...] = ()
+    system: tuple[MailboxSpec, ...] = ()
 
     @property
     def has_writes(self) -> bool:

@@ -1,12 +1,12 @@
 import pytest
 from helpers import mailbox, snapshot
 
-from fastmail_sync.models import (
+from fastmail_sync.errors import SyncError
+from fastmail_sync.mailboxes.models import (
     Binding,
     MailboxSpec,
-    SyncError,
 )
-from fastmail_sync.planner import deletion_warning, diff, export, plan
+from fastmail_sync.mailboxes.planner import deletion_warning, diff, export, plan
 
 
 def test_rename_and_sort_reset_are_updates() -> None:
@@ -126,7 +126,7 @@ def test_system_name_in_different_parent_is_allowed() -> None:
 
 
 def test_nested_export_roundtrips_and_detects_parent_drift() -> None:
-    from fastmail_sync.config import parse, serialize
+    from fastmail_sync.mailboxes.config import parse, serialize
 
     state = snapshot(mailbox(), mailbox("card", "Card", parent_id="one"))
     specs = parse(serialize(export(state)))

@@ -4,9 +4,9 @@ from unittest.mock import Mock
 import pytest
 from helpers import mailbox, snapshot
 
-from fastmail_sync.api import FastmailAPI
-from fastmail_sync.cli import arguments, main
-from fastmail_sync.models import ApplyResult
+from fastmail_sync.mailboxes.api import FastmailAPI
+from fastmail_sync.mailboxes.cli import arguments, main
+from fastmail_sync.mailboxes.models import ApplyResult
 
 
 def test_invalid_config_precedes_authentication(

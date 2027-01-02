@@ -9,9 +9,10 @@ from jmapc.api import APIRequest, decode_method_responses
 from jmapc.errors import Error
 from jmapc.methods import MailboxGetResponse, MailboxSetResponse
 
-from fastmail_sync.api import FastmailAPI, WireGetResponse, WireMailbox
-from fastmail_sync.models import MailboxSpec, SyncError
-from fastmail_sync.planner import plan
+from fastmail_sync.errors import SyncError
+from fastmail_sync.mailboxes.api import FastmailAPI, WireGetResponse, WireMailbox
+from fastmail_sync.mailboxes.models import MailboxSpec
+from fastmail_sync.mailboxes.planner import plan
 
 
 def client_mock() -> Mock:

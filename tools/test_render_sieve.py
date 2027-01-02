@@ -114,6 +114,9 @@ class RuleTest(unittest.TestCase):
             for target in set(
                 re.findall(r'fileinto (?::copy )?"(INBOX[^"]+)"', source)
             ):
+                if ids[target] is None:
+                    continue
+
                 source = source.replace(
                     f'"{target}";', f':mailboxid "{ids[target]}" "{target}";'
                 )

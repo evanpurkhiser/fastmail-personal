@@ -15,15 +15,14 @@ from jmapc.methods import (
     ResponseOrError,
 )
 
+from ..errors import ErrorCode, SyncError
 from .models import (
     ApplyResult,
     Binding,
-    ErrorCode,
     Failure,
     Plan,
     RemoteMailbox,
     Snapshot,
-    SyncError,
 )
 
 PROPERTIES = ["id", "name", "parentId", "role", "sortOrder", "totalEmails", "myRights"]

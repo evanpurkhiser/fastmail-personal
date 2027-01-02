@@ -8,7 +8,8 @@ import tomlkit
 from tomlkit.exceptions import ParseError
 from tomlkit.items import AoT, Table
 
-from .models import Binding, ErrorCode, MailboxSpec, SyncError
+from ..errors import ErrorCode, SyncError
+from .models import Binding, MailboxSpec
 
 FIELDS = {"name", "sortOrder", "id", "parentId"}
 IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,255}\Z")

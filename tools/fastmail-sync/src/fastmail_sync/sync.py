@@ -1,123 +1,148 @@
-from collections.abc import Callable
+"""Plan and apply the repository from a CLI or an importing script."""
+
+import os
 from dataclasses import dataclass, replace
+from pathlib import Path
 
-from .config import ConfigFile, write_ids
-from .models import ApplyResult, ErrorCode, MailboxAPI, Plan, SyncError
-from .planner import plan
+from fastmail_sieve.fastmail.blocks import RemoteScript  # type: ignore[import-untyped]
+from fastmail_sieve.fastmail.credentials import (  # type: ignore[import-untyped]
+    load_credentials,
+)
+
+from .errors import ErrorCode, SyncError
+from .mailboxes import planner as mailboxes
+from .mailboxes.api import FastmailAPI, SessionClient
+from .mailboxes.config import ConfigFile, load
+from .mailboxes.models import MailboxAPI
+from .mailboxes.models import Plan as MailboxPlan
+from .mailboxes.paths import mailbox_paths, removed_paths
+from .mailboxes.sync import apply_batch, check_approvals, verify
+from .report import Report
+from .sieve import planner as sieve
+from .sieve.api import FastmailSieve, SieveAPI
+from .sieve.inspect import check_destinations
+from .sieve.renderer import Source, sources
+from .sieve.sync import publish, verify_source
 
 
-@dataclass(frozen=True, slots=True)
-class SyncResult:
-    plan: Plan
-    result: ApplyResult
+@dataclass(frozen=True, slots=True, repr=False)
+class SyncPlan:
     config: ConfigFile
+    source: Source
+    mailboxes: MailboxPlan
+    sieve: sieve.SievePlan
+
+    def reports(self) -> tuple[Report, ...]:
+        return (mailboxes.report(self.mailboxes), *self.sieve.reports())
 
 
-def synchronize(
-    api: MailboxAPI,
-    config: ConfigFile,
-    *,
-    write: bool = False,
-    allow_empty: bool = False,
-    delete_ids: frozenset[str] = frozenset(),
-    on_plan: Callable[[Plan], None] | None = None,
-) -> SyncResult:
-    """Apply one state-guarded batch and verify the managed fields converge.
+def plan_rules(
+    live: RemoteScript, source: Source, labels: MailboxPlan
+) -> sieve.SievePlan:
+    try:
+        ids = mailbox_paths(labels.after, labels.system)
+        rules = sieve.plan(live, source, ids)
 
-    Save recovered IDs before mutation and successful creation IDs before
-    reporting partial failures. The remote batch and local file write cannot be
-    atomic together; a later run can recover matching ID-less entries.
-    """
+        if rules.managed and labels.deletes:
+            check_destinations(rules.target.text, removed_paths(labels))
 
-    changes = plan(api.get(), config.specs, allow_empty=allow_empty)
-
-    if on_plan:
-        on_plan(changes)
-
-    return apply_plan(
-        api,
-        config,
-        changes,
-        write=write,
-        allow_empty=allow_empty,
-        delete_ids=delete_ids,
-    )
+        return rules
+    except ValueError as error:
+        raise SyncError(ErrorCode.CONFIG, str(error)) from None
 
 
-def apply_plan(
-    api: MailboxAPI,
-    config: ConfigFile,
-    changes: Plan,
-    *,
-    write: bool,
-    allow_empty: bool,
-    delete_ids: frozenset[str],
-    sync_rules: Callable[[ConfigFile], None] | None = None,
-) -> SyncResult:
-    """When managing rules, keep old destinations until the new script is verified."""
-    if delete_ids != {mailbox.id for mailbox in changes.deletes}:
-        raise SyncError(
-            ErrorCode.CONFIG,
-            "Deletion approvals must match the plan. Review it and pass "
-            "--delete ID for each label to remove.",
-        )
+@dataclass(frozen=True, slots=True, repr=False)
+class Sync:
+    root: Path
+    mailboxes: MailboxAPI
+    sieve: SieveAPI
+    host: str
+    alias: str
 
-    if (changes.creates or changes.bindings) and not write:
-        raise SyncError(ErrorCode.CONFIG, "New or adopted mailboxes require --write.")
-
-    first = replace(changes, deletes=()) if sync_rules else changes
-    batch = apply_batch(api, config, first)
-
-    if not first.has_writes and not sync_rules:
-        return batch
-
-    def verify(*, pending_deletes: bool = False) -> Plan:
-        remaining = plan(api.get(), batch.config.specs, allow_empty=allow_empty)
-        expected = changes.deletes if pending_deletes else ()
-
-        if (
-            remaining.account_id != changes.account_id
-            or remaining.creates
-            or remaining.updates
-            or remaining.bindings
-            or remaining.deletes != expected
-        ):
+    @classmethod
+    def connect(cls, root: Path) -> Sync:
+        host = os.environ.get("SERVICE_EMAIL_HOST", "")
+        alias = os.environ.get("RENT_EMAIL_ALIAS", "")
+        if not host or not alias:
             raise SyncError(
-                ErrorCode.VERIFICATION,
-                "Remote configuration did not converge. Review the diff.",
+                ErrorCode.CONFIG, "Set SERVICE_EMAIL_HOST and RENT_EMAIL_ALIAS."
             )
 
-        return remaining
+        try:
+            credentials = load_credentials()
+        except RuntimeError:
+            raise SyncError(
+                ErrorCode.CONFIG,
+                "Check your fastmail-sieve session or credential command.",
+            ) from None
 
-    remaining = verify(pending_deletes=sync_rules is not None)
+        api = FastmailAPI(SessionClient.connect(credentials))
+        return cls(root.resolve(), api, FastmailSieve(credentials), host, alias)
 
-    if sync_rules:
-        sync_rules(batch.config)
+    def read_source(self) -> Source:
+        try:
+            return sources(self.root / "sieve", self.host, self.alias)
+        except ValueError as error:
+            raise SyncError(ErrorCode.CONFIG, str(error)) from None
 
-    if not remaining.deletes:
-        return batch
-
-    final = apply_batch(api, batch.config, remaining)
-    verify()
-    return SyncResult(
-        changes, replace(batch.result, deleted=final.result.deleted), batch.config
-    )
-
-
-def apply_batch(api: MailboxAPI, config: ConfigFile, changes: Plan) -> SyncResult:
-    if config.path.is_symlink() or config.path.read_text() != config.text:
-        raise SyncError(ErrorCode.CONFLICT, "Config changed before apply; rerun.")
-
-    config = write_ids(config, changes.bindings)
-    result = api.apply(changes) if changes.has_writes else ApplyResult()
-    config = write_ids(config, result.bindings)
-
-    if result.failures:
-        details = "; ".join(
-            f"{f.operation} {f.reference}: {f.error_type}" for f in result.failures
+    def plan(self, *, allow_empty: bool = False) -> SyncPlan:
+        config = load(self.root / "mailboxes.toml")
+        source = self.read_source()
+        labels = mailboxes.plan(
+            self.mailboxes.get(), config.specs, allow_empty=allow_empty
         )
-        raise SyncError(
-            ErrorCode.API, f"Partial apply; successful IDs saved. {details}"
+        rules = plan_rules(self.sieve.get(), source, labels)
+        return SyncPlan(config, source, labels, rules)
+
+    def apply(
+        self, changes: SyncPlan, *, delete_ids: frozenset[str] = frozenset()
+    ) -> None:
+        labels, rules = changes.mailboxes, changes.sieve
+        check_approvals(labels, delete_ids)
+
+        if not rules.managed:
+            raise SyncError(ErrorCode.CONFIG, sieve.MIGRATION)
+
+        if (
+            changes.config.path != self.root / "mailboxes.toml"
+            or self.read_source() != changes.source
+        ):
+            raise SyncError(
+                ErrorCode.CONFLICT, "Local configuration changed before apply."
+            )
+
+        current = self.mailboxes.get()
+        if current.account_id != labels.account_id or current.state != labels.state:
+            raise SyncError(
+                ErrorCode.CONFLICT, "Mailbox plan is stale. Review a fresh diff."
+            )
+
+        verify_source(self.sieve, rules)
+
+        if rules.target != rules.live or labels.creates:
+            self.sieve.validate(rules.target)
+
+        # Keep the old destinations available until the new script is verified.
+        batch = apply_batch(self.mailboxes, changes.config, replace(labels, deletes=()))
+        remaining = verify(
+            self.mailboxes, batch, allow_empty=not labels.after, pending=labels.deletes
         )
 
-    return SyncResult(changes, result, config)
+        bound = plan_rules(rules.live, changes.source, remaining)
+
+        if bound.target != rules.target:
+            self.sieve.validate(bound.target)
+
+        if (
+            batch.config.path.read_text() != batch.config.text
+            or self.read_source() != changes.source
+        ):
+            raise SyncError(
+                ErrorCode.CONFLICT, "Local configuration changed during apply."
+            )
+
+        publish(self.sieve, bound)
+
+        if remaining.deletes:
+            final = apply_batch(self.mailboxes, batch.config, remaining)
+            verify(self.mailboxes, final, allow_empty=not labels.after)

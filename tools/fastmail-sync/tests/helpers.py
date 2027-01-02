@@ -1,4 +1,4 @@
-from fastmail_sync.models import RemoteMailbox, Snapshot
+from fastmail_sync.mailboxes.models import RemoteMailbox, Snapshot
 
 
 def mailbox(

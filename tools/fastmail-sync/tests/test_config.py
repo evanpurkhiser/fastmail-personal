@@ -2,8 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from fastmail_sync.config import load, parse, serialize, write_ids
-from fastmail_sync.models import Binding, MailboxSpec, SyncError
+from fastmail_sync.errors import SyncError
+from fastmail_sync.mailboxes.config import load, parse, serialize, write_ids
+from fastmail_sync.mailboxes.models import Binding, MailboxSpec
 
 
 def test_id_writeback_preserves_human_document(tmp_path: Path) -> None:

@@ -1,1 +1,1 @@
-"""Declarative Fastmail mailbox synchronization."""
+"""Plan and apply Fastmail mailboxes and Sieve rules."""

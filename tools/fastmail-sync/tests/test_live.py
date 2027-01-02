@@ -9,11 +9,12 @@ import pytest
 from jmapc import Client
 from jmapc.methods import MailboxSet, MailboxSetResponse
 
-from fastmail_sync.api import FastmailAPI
-from fastmail_sync.config import load, serialize
-from fastmail_sync.models import ApplyResult, Plan, Snapshot, SyncError
-from fastmail_sync.planner import diff, export, plan
-from fastmail_sync.sync import synchronize
+from fastmail_sync.errors import SyncError
+from fastmail_sync.mailboxes.api import FastmailAPI
+from fastmail_sync.mailboxes.config import load, serialize
+from fastmail_sync.mailboxes.models import ApplyResult, Plan, Snapshot
+from fastmail_sync.mailboxes.planner import diff, export, plan
+from fastmail_sync.mailboxes.sync import synchronize
 
 pytestmark = pytest.mark.live
 

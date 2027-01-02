@@ -39,6 +39,32 @@ These commands use one fastmail-sieve session. Each mailbox batch uses
 JMAP `ifInState`. Apply verifies the new label hierarchy before updating
 Sieve and defers deletions until the script has been verified.
 
+### Using the Python API
+
+From a script running in this project's environment, pass the repository
+root to `Sync.connect`. The CLI uses the same plan and reports.
+
+```python
+from pathlib import Path
+
+from fastmail_sync.report import format_reports
+from fastmail_sync.sync import Sync
+
+sync = Sync.connect(Path.cwd())
+plan = sync.plan()
+print(format_reports(plan.reports(), brief=False))
+```
+
+Use `brief=True` for status. Keep the plan in memory because it contains the
+private script. Only the reports are intended for display. After review, call
+`sync.apply(plan)` on the same connection. For approved deletions, pass the
+exact set as `delete_ids=frozenset({"A", "B"})`.
+
+Each domain builds its own plan and returns public `Report` values. The
+[coordinator](src/fastmail_sync/sync.py) owns the ordering between domains.
+Preview reports flag paths awaiting an ID even when the rule text already
+matches.
+
 ### Mailbox-only operations
 
 For a label export or independent mailbox maintenance during migration,

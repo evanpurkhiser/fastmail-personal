@@ -4,17 +4,17 @@ from pathlib import Path
 import pytest
 from helpers import mailbox, snapshot
 
-from fastmail_sync.config import load, serialize
-from fastmail_sync.models import (
+from fastmail_sync.errors import SyncError
+from fastmail_sync.mailboxes.config import load, serialize
+from fastmail_sync.mailboxes.models import (
     ApplyResult,
     Binding,
     Failure,
     MailboxSpec,
     Plan,
     Snapshot,
-    SyncError,
 )
-from fastmail_sync.sync import synchronize
+from fastmail_sync.mailboxes.sync import synchronize
 
 
 @dataclass

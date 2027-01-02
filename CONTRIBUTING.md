@@ -3,7 +3,7 @@
 ## Editing filters
 
 Write native Sieve in the relevant topic file. The `MIDDLE` and `BOTTOM`
-lists in [the renderer](tools/render_sieve.py) set file order. List each
+lists in [the renderer](tools/fastmail-sync/src/fastmail_sync/sieve/renderer.py) set file order. List each
 file once. Keep rules that use `stop` ahead of the matches they should
 suppress.
 
@@ -96,7 +96,8 @@ mise run apply
 
 Both labels and rules use the same session. Status summarizes mailbox changes
 and each Sieve section. Diff shows the proposed labels and managed rules,
-masking the two private assignments. Both commands are read-only.
+masking the two private assignments. If a live section cannot be parsed,
+the report hides its diff. Both commands are read-only.
 
 Apply validates the assembled script with Fastmail, creates or moves labels
 and saves assigned IDs to `mailboxes.toml`. A new destination appears by

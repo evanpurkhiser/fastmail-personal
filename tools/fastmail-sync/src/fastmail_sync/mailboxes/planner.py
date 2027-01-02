@@ -1,18 +1,17 @@
 from dataclasses import dataclass, replace
-from difflib import unified_diff
 from graphlib import CycleError, TopologicalSorter
 
+from ..errors import ErrorCode, SyncError
+from ..report import Report, compare
 from .config import serialize
 from .models import (
     Binding,
     Creation,
-    ErrorCode,
     MailboxPatch,
     MailboxSpec,
     Plan,
     RemoteMailbox,
     Snapshot,
-    SyncError,
     Update,
 )
 
@@ -232,6 +231,11 @@ def plan(
     return Plan(
         account_id=snapshot.account_id,
         state=snapshot.state,
+        system=tuple(
+            MailboxSpec(m.name, id=m.id, parent_id=m.parent_id)
+            for m in snapshot.mailboxes
+            if m.protected
+        ),
         before=before + removed,
         after=after,
         creates=creates,
@@ -242,14 +246,21 @@ def plan(
 
 
 def diff(changes: Plan) -> str:
-    return "".join(
-        unified_diff(
-            serialize(changes.before).splitlines(keepends=True),
-            serialize(changes.after).splitlines(keepends=True),
-            fromfile="fastmail",
-            tofile="mailboxes.toml",
-        )
+    return compare(
+        serialize(changes.before),
+        serialize(changes.after),
+        "fastmail",
+        "mailboxes.toml",
     )
+
+
+def report(changes: Plan) -> Report:
+    counts = (
+        f"Create {len(changes.creates)}, update {len(changes.updates)}, "
+        f"delete {len(changes.deletes)}, recover {len(changes.bindings)} IDs."
+    )
+    warning = deletion_warning(changes).rstrip()
+    return Report("Mailboxes", counts, diff(changes), (warning,) if warning else ())
 
 
 def deletion_warning(changes: Plan) -> str:

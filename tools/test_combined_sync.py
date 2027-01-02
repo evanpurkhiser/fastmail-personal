@@ -1,11 +1,16 @@
 """Exercise the combined CLI through the upstream JMAP transport, entirely offline."""
 
+from pathlib import Path
+
 import pytest
 import render_sieve
-import sync
-from fastmail_sieve.fastmail import jmap
+from fastmail_sieve.fastmail import blocks, jmap
 from fastmail_sieve.sieve.script import MARKER_START, managed_block
-from fastmail_sync.config import load
+from fastmail_sync import cli, sync
+from fastmail_sync.errors import SyncError
+from fastmail_sync.mailboxes.config import load
+from fastmail_sync.report import format_reports
+from fastmail_sync.sieve import planner, renderer
 
 HOST = "secret.example"
 ALIAS = "private-alias"
@@ -80,7 +85,14 @@ class Server:
             self.rows.append(mailbox("assigned", args["create"]["new0"]["name"]))
             result["created"] = {"new0": {"id": "assigned"}}
 
+        if args.get("update"):
+            self.writes.append("update")
+            for row in self.rows:
+                row.update(args["update"].get(row["id"], {}))
+            result["updated"] = dict.fromkeys(args["update"])
+
         if args.get("destroy"):
+            self.destroy_order = args["destroy"]
             self.writes.append("delete")
             self.rows = [r for r in self.rows if r["id"] not in args["destroy"]]
             result["destroyed"] = args["destroy"]
@@ -91,11 +103,11 @@ class Server:
 @pytest.fixture
 def server(tmp_path, monkeypatch):
     server = Server()
-    monkeypatch.setattr(sync, "ROOT", tmp_path)
-    monkeypatch.setattr(render_sieve, "SIEVE", tmp_path)
-    monkeypatch.setattr(render_sieve, "MIDDLE", ())
-    monkeypatch.setattr(render_sieve, "BOTTOM", ("new",))
-    (tmp_path / "new.sieve").write_text(BOTTOM)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "sieve").mkdir()
+    monkeypatch.setattr(renderer, "MIDDLE", ())
+    monkeypatch.setattr(renderer, "BOTTOM", ("new",))
+    (tmp_path / "sieve/new.sieve").write_text(BOTTOM)
     (tmp_path / "mailboxes.toml").write_text('[[mailboxes]]\nname = "New"\n')
     monkeypatch.setenv("SERVICE_EMAIL_HOST", HOST)
     monkeypatch.setenv("RENT_EMAIL_ALIAS", ALIAS)
@@ -116,9 +128,11 @@ def server(tmp_path, monkeypatch):
 
 
 def test_repository_sections_parse_with_planned_ids():
-    config = load(sync.ROOT / "mailboxes.toml")
-    live = sync.blocks.RemoteScript.from_json(Server().script)
-    _, _, target = sync.render(live, sync.sources(HOST, ALIAS), config.specs)
+    root = Path(__file__).resolve().parents[1]
+    ids = render_sieve.mailbox_ids(root / "mailboxes.toml")
+    live = blocks.RemoteScript.from_json(Server().script)
+    source = renderer.sources(root / "sieve", HOST, ALIAS)
+    target = planner.plan(live, source, ids).target
     assert (target.middle, target.end) == (
         "  # before\n"
         + managed_block(render_sieve.sections(HOST, ALIAS)[0])
@@ -128,10 +142,10 @@ def test_repository_sections_parse_with_planned_ids():
 
 
 def test_read_only_preview_and_private_values(server, capsys):
-    assert sync.main(["status"]) == 0
+    assert cli.main(["status"]) == 0
     status = capsys.readouterr().out
     assert "Create 1" in status and "Sieve bottom changed" in status
-    assert sync.main(["diff"]) == 0
+    assert cli.main(["diff"]) == 0
     diff = capsys.readouterr().out
     assert '+name = "New"' in diff and "+" + BOTTOM in diff
     assert "Private variables changed" in diff
@@ -142,9 +156,9 @@ def test_read_only_preview_and_private_values(server, capsys):
 
 def test_create_bind_verify_delete_and_repeat(server, tmp_path):
     server.rows.append(mailbox("old", "Old"))
-    assert sync.main(["apply"]) == 1
+    assert cli.main(["apply"]) == 1
     assert not server.writes
-    assert sync.main(["apply", "--delete", "old"]) == 0
+    assert cli.main(["apply", "--delete", "old"]) == 0
     assert server.writes == ["create", "rules", "delete"]
     assert load(tmp_path / "mailboxes.toml").specs[0].id == "assigned"
     assert BOTTOM in server.validated[0]
@@ -154,23 +168,23 @@ def test_create_bind_verify_delete_and_repeat(server, tmp_path):
     assert server.script["sieveAtMiddle"].startswith("  # before\n")
     assert server.script["sieveAtMiddle"].endswith("# after\n")
     assert server.script["sieveAtStart"] == "# untouched top"
-    assert sync.main(["apply"]) == 0
+    assert cli.main(["apply"]) == 0
     assert server.writes == ["create", "rules", "delete"]
 
 
 def test_missing_or_ambiguous_markers_block_all_writes(server, capsys):
     server.script["sieveAtMiddle"] = "# UI only"
-    assert sync.main(["diff"]) == 0
-    assert sync.MIGRATION in capsys.readouterr().out
-    assert sync.main(["apply"]) == 1
+    assert cli.main(["diff"]) == 0
+    assert planner.MIGRATION in capsys.readouterr().out
+    assert cli.main(["apply"]) == 1
     server.script["sieveAtMiddle"] = MARKER_START + "\n" + managed_block(MIDDLE)
-    assert sync.main(["apply"]) == 1
+    assert cli.main(["apply"]) == 1
     assert not server.writes
 
 
 def test_rejected_preview_keeps_diagnostics_private(server, capsys):
     server.valid = False
-    assert sync.main(["apply"]) == 1
+    assert cli.main(["apply"]) == 1
     captured = capsys.readouterr()
     assert HOST not in captured.err + captured.out
     assert "Fastmail rejected" in captured.err
@@ -181,8 +195,8 @@ def test_concurrent_edit_aborts_after_creation(server, monkeypatch, tmp_path):
     def edit(credentials, text):
         server.script["sieveAtStart"] = "# changed"
 
-    monkeypatch.setattr(sync.blocks, "validate_sieve", edit)
-    assert sync.main(["apply"]) == 1
+    monkeypatch.setattr(blocks, "validate_sieve", edit)
+    assert cli.main(["apply"]) == 1
     assert server.writes == ["create"]
     assert load(tmp_path / "mailboxes.toml").specs[0].id == "assigned"
 
@@ -190,38 +204,128 @@ def test_concurrent_edit_aborts_after_creation(server, monkeypatch, tmp_path):
 def test_failed_verification_preserves_old_destination(server):
     server.rows.extend([mailbox("old", "Old"), mailbox("known", "New")])
     server.ignore_sieve = True
-    assert sync.main(["apply", "--delete", "old"]) == 1
+    assert cli.main(["apply", "--delete", "old"]) == 1
     assert server.writes == ["rules"]
     assert ':mailboxid "known"' in server.validated[-1]
 
 
 def test_unmanaged_destination_blocks_removal(server):
     server.rows.append(mailbox("old", "Old"))
-    server.script["sieveForRules"] = 'fileinto :mailboxid "old" "INBOX.Previous";'
-    assert sync.main(["apply", "--delete", "old"]) == 1
+    server.script["sieveForRules"] = (
+        'if true { fileinto :mailboxid /* comment */ "old" "INBOX.Previous"; }'
+    )
+    assert cli.main(["apply", "--delete", "old"]) == 1
     assert not server.writes
 
 
 def test_unknown_local_destination_fails_before_writes(server, tmp_path, capsys):
-    (tmp_path / "new.sieve").write_text('fileinto "INBOX.Missing";')
-    assert sync.main(["apply"]) == 1
+    (tmp_path / "sieve/new.sieve").write_text('fileinto "INBOX.Missing";')
+    assert cli.main(["apply"]) == 1
     assert "Unknown mailbox: INBOX.Missing" in capsys.readouterr().err
     assert not server.writes
 
 
 def test_private_change_alone_updates_only_sieve(server, monkeypatch, capsys):
     server.rows.append(mailbox("known", "New"))
-    assert sync.main(["apply"]) == 0
+    assert cli.main(["apply"]) == 0
     server.writes.clear()
     capsys.readouterr()
     monkeypatch.setenv("SERVICE_EMAIL_HOST", "updated.example")
 
-    assert sync.main(["apply"]) == 0
+    assert cli.main(["apply"]) == 0
     output = capsys.readouterr().out
     assert "Private variables changed" in output
     assert HOST not in output and "updated.example" not in output
     assert server.writes == ["rules"]
 
     server.rows.append(mailbox("obsolete", "Obsolete"))
-    assert sync.main(["apply", "--delete", "obsolete"]) == 0
+    assert cli.main(["apply", "--delete", "obsolete"]) == 0
     assert server.writes == ["rules", "delete"]
+
+
+def test_pending_binding_is_visible_even_when_text_matches(server, tmp_path):
+    server.script["sieveAtEnd"] = managed_block(BOTTOM)
+    client = sync.Sync.connect(tmp_path)
+    plan = client.plan()
+    report = plan.sieve.bottom.report()
+    assert report.summary == "changed."
+    assert report.diff == ""
+    assert "Bind the assigned ID for INBOX.New" in format_reports(
+        plan.reports(), brief=True
+    )
+
+    client.apply(plan)
+    assert ':mailboxid "assigned"' in server.script["sieveAtEnd"]
+
+
+def test_moving_an_ancestor_reorders_approved_deletes(server, tmp_path):
+    server.rows = [
+        mailbox("p", "Parent"),
+        {**mailbox("q", "New"), "parentId": "p"},
+        {**mailbox("a", "Old"), "parentId": "p"},
+        {**mailbox("z", "Other"), "parentId": "q"},
+    ]
+    (tmp_path / "mailboxes.toml").write_text(
+        '[[mailboxes]]\nname = "Parent"\nid = "p"\n'
+        '[[mailboxes]]\nname = "New"\nid = "q"\n'
+    )
+    client = sync.Sync.connect(tmp_path)
+    plan = client.plan()
+    assert [m.id for m in plan.mailboxes.deletes] == ["z", "a"]
+    client.apply(plan, delete_ids=frozenset({"a", "z"}))
+    assert server.writes == ["update", "rules", "delete"]
+    assert server.destroy_order == ["a", "z"]
+
+
+def test_deletion_count_drift_stops_apply(server, tmp_path):
+    server.rows = [mailbox("old", "Old"), mailbox("existing", "New")]
+    client = sync.Sync.connect(tmp_path)
+    plan = client.plan()
+    server.rows[0]["totalEmails"] += 1
+    with pytest.raises(SyncError, match="did not converge"):
+        client.apply(plan, delete_ids=frozenset({"old"}))
+    assert not server.writes
+
+
+def test_protected_parent_only_supplies_path_context(server, tmp_path):
+    server.rows = [
+        {**mailbox("system", "Inbox"), "role": "inbox"},
+        {**mailbox("child", "New"), "parentId": "system"},
+    ]
+    (tmp_path / "mailboxes.toml").write_text(
+        '[[mailboxes]]\nname = "New"\nid = "child"\nparentId = "system"\n'
+    )
+    (tmp_path / "sieve/new.sieve").write_text('fileinto "INBOX.Inbox.New";')
+    client = sync.Sync.connect(tmp_path)
+    plan = client.plan()
+    assert not plan.mailboxes.has_writes
+    assert ':mailboxid "child" "INBOX.Inbox.New"' in plan.sieve.target.end
+    client.apply(plan)
+    assert server.writes == ["rules"]
+
+
+def test_subject_text_is_not_a_filing_destination(server):
+    server.rows.append(mailbox("old", "Old"))
+    server.script["sieveForRules"] = 'if header :is "Subject" "INBOX.Old" { keep; }'
+    assert cli.main(["apply", "--delete", "old"]) == 0
+    assert server.writes == ["create", "rules", "delete"]
+
+
+def test_changed_local_sources_block_planned_writes(server, tmp_path):
+    client = sync.Sync.connect(tmp_path)
+    plan = client.plan()
+    (tmp_path / "sieve/new.sieve").write_text("discard;")
+    with pytest.raises(SyncError, match="Local configuration changed"):
+        client.apply(plan)
+    assert not server.writes
+
+
+def test_stale_plan_cannot_write_recovered_ids(server, tmp_path):
+    server.rows = [mailbox("existing", "New")]
+    client = sync.Sync.connect(tmp_path)
+    plan = client.plan()
+    server.state += 1
+    with pytest.raises(SyncError, match="stale"):
+        client.apply(plan)
+    assert load(tmp_path / "mailboxes.toml").specs[0].id is None
+    assert not server.writes
