@@ -1,4 +1,6 @@
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Protocol, TypedDict
 
 
@@ -64,7 +66,11 @@ class MailboxPatch(TypedDict, total=False):
 @dataclass(frozen=True, slots=True)
 class Update:
     id: str
-    fields: MailboxPatch
+    fields: Mapping[str, object]
+
+    def __post_init__(self) -> None:
+        # Snapshot the scalar JMAP properties even if the caller retains the patch.
+        object.__setattr__(self, "fields", MappingProxyType(dict(self.fields)))
 
 
 @dataclass(frozen=True, slots=True)

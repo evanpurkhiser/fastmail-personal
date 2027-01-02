@@ -5,6 +5,7 @@ from fastmail_sync.errors import SyncError
 from fastmail_sync.mailboxes.models import (
     Binding,
     MailboxSpec,
+    Update,
 )
 from fastmail_sync.mailboxes.planner import deletion_warning, diff, export, plan
 
@@ -18,6 +19,17 @@ def test_rename_and_sort_reset_are_updates() -> None:
     assert not changes.creates and not changes.deletes
     assert '-name = "Receipts"' in diff(changes)
     assert '+name = "Purchases"' in diff(changes)
+
+
+def test_reviewed_update_is_read_only() -> None:
+    fields = {"name": "Purchases"}
+    update = Update("one", fields)
+    fields["name"] = "Other"
+
+    with pytest.raises(TypeError):
+        update.fields["name"] = "Other"  # type: ignore[index]
+
+    assert update.fields == {"name": "Purchases"}
 
 
 def test_optional_fields_do_not_reset_remote_values() -> None:
