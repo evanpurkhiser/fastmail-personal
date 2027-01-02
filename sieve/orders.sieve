@@ -13,3 +13,17 @@ if allof(
 ) {
   fileinto :copy "INBOX.04 Orders.Confirmation";
 }
+
+# Amazon returns and refunds
+if string :is "${service}" "amazon" {
+  if header :matches "Subject" "Return request confirmed for *" {
+    fileinto :copy "INBOX.04 Orders.Returns";
+  } elsif header :matches "Subject" [
+    "Dropoff confirmed for *",
+    "Advance refund issued for *",
+    "Refund issued for *"
+  ] {
+    addflag "\\Seen";
+    fileinto "INBOX.04 Orders.Returns";
+  }
+}
