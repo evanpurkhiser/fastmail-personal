@@ -164,6 +164,11 @@ name = "Confirmation"
 id = "P3fZ"
 parentId = "P3do"
 
+# 04 Orders/Food
+[[mailboxes]]
+name = "Food"
+parentId = "P3do"
+
 # 04 Orders/Returns
 [[mailboxes]]
 name = "Returns"
