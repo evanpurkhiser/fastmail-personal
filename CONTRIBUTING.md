@@ -12,8 +12,8 @@ For example, a restaurant booking gets a label and stays in the Inbox.
 ```sieve
 # Dinner reservations
 if allof(
-  address :is "From" "bookings@example.com",
-  header :contains "Subject" "Reservation confirmed"
+  string :is "${service}" "restaurant",
+  header :matches "Subject" "Reservation confirmed for *"
 ) {
   fileinto :copy "INBOX.03 Reservations.Restaurants";
 }
@@ -28,11 +28,34 @@ outside that group.
 
 ### Matching service aliases
 
+For a dedicated alias, match `${service}` and the subject. Add a sender
+check when several businesses share an alias, as Solidcore and other
+studios do on Mindbody. Match the sender directly when the recipient
+varies, as it does for GitHub Actions notifications.
+
 [Service matching](sieve/service.sieve) captures the alias once. For example,
 `string :is "${service}" "amazon"` matches the Amazon alias.
 The first matching X-Delivered-To address takes precedence. If none matches
 the service domain, the first matching To, Cc or Bcc address wins. Each
 message selects one service, even if several aliases appear in the headers.
+
+### Matching subjects
+
+Choose the simplest test that covers the expected subject variants.
+
+- Use `:is` for a fixed subject such as `Here's the Latest`.
+- Use `:matches` for a fixed prefix with a variable ending, as in
+  `"Reservation confirmed for *"`.
+- Use `:contains` for a phrase that can appear anywhere in the subject.
+- Use `:regex` for word boundaries or more complex patterns.
+
+List equivalent phrases within a single test, as in
+`header :contains "Subject" ["trip with Uber", "電子發票開立通知"]`.
+Keep distinct notifications in separate rules even when they share a
+destination and read state.
+
+Before changing a matcher, check historical subjects for both intended
+matches and nearby cases that should stay visible.
 
 ### Flight confirmations
 
