@@ -8,12 +8,12 @@ actionlint = "1.7.12"
 
 [tasks.status]
 description = "Summarize mailbox and Sieve changes"
-run = "uv run --locked fastmail-sync status"
+run = "uv run --locked --project fastmailctl fastmailctl status"
 
 [tasks.diff]
 description = "Preview mailbox and Sieve changes"
-run = "uv run --locked fastmail-sync diff"
+run = "uv run --locked --project fastmailctl fastmailctl diff"
 
 [tasks.apply]
 description = "Apply and verify mailboxes and Sieve rules"
-run = "uv run --locked fastmail-sync apply"
+run = "uv run --locked --project fastmailctl fastmailctl apply"

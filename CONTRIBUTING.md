@@ -3,7 +3,7 @@
 ## Editing filters
 
 Write native Sieve in the relevant topic file. The `MIDDLE` and `BOTTOM`
-lists in [the renderer](src/fastmail_sync/sieve/renderer.py) set file order.
+lists in [the renderer](fastmailctl/src/fastmailctl/sieve/renderer.py) set file order.
 List each file once. Keep rules that use `stop` ahead of the matches they
 should suppress.
 
@@ -48,15 +48,16 @@ automatically.
 
 ## Local checks
 
-Run the development commands from the repository root. CI runs the offline
-suite and type checks on Python 3.14 and 3.15.
+Run these commands from the repository root. The Python package and tests
+live in `fastmailctl/`. CI runs the offline suite and type checks on
+Python 3.14 and 3.15.
 
 ```sh
 mise install
 mise exec -- prek install
 mise exec -- prek run --all-files
-uv run --locked pytest -m "not live"
-uv run --locked ty check --error-on-warning
+uv run --locked --directory fastmailctl pytest -m "not live"
+uv run --locked --directory fastmailctl ty check --error-on-warning
 ```
 
 The `sieve-format` hook formats and parses changed Sieve files. The tests
@@ -174,16 +175,16 @@ deletions when a Sieve destination depends on a variable.
 
 ### Mailbox-only operations
 
-Use `mailbox-sync` for exports and independent label maintenance. Check
+Use `fastmailctl mailboxes` for exports and independent label maintenance. Check
 Sieve references before deleting a label with this command. Supply a
 Fastmail API token with Email read/write access through `FASTMAIL_API_TOKEN`
 or `--token-stdin`.
 
 ```sh
-uv run --locked mailbox-sync export
-uv run --locked mailbox-sync status
-uv run --locked mailbox-sync plan
-uv run --locked mailbox-sync apply --write
+uv run --locked --project fastmailctl fastmailctl mailboxes export
+uv run --locked --project fastmailctl fastmailctl mailboxes status
+uv run --locked --project fastmailctl fastmailctl mailboxes plan
+uv run --locked --project fastmailctl fastmailctl mailboxes apply --write
 ```
 
 Compare the exported TOML with `mailboxes.toml` before the first apply.
@@ -203,27 +204,27 @@ unrelated, identically configured mailbox from a prior successful creation.
 The package uses fastmail-sieve for the shared session, jmapc for JMAP
 methods and tomlkit for TOML. jmapc is GPL-3.0 licensed.
 
-From a script running in this project's environment, pass the repository
-root to `Sync.connect`. The CLI uses the same plan and reports.
+Run scripts from the repository root with `uv run --project fastmailctl`
+and pass the root to `Controller.connect`. The CLI uses the same plan and reports.
 
 ```python
 from pathlib import Path
 
-from fastmail_sync.report import format_reports
-from fastmail_sync.sync import Sync
+from fastmailctl import Controller
+from fastmailctl.report import format_reports
 
-sync = Sync.connect(Path.cwd())
-plan = sync.plan()
+client = Controller.connect(Path.cwd())
+plan = client.plan()
 print(format_reports(plan.reports(), brief=False))
 ```
 
 Use `brief=True` for status. Keep the plan in memory because it contains the
 private script. Only the reports are intended for display. After review, call
-`sync.apply(plan)` on the same connection. For approved deletions, pass the
+`client.apply(plan)` on the same connection. For approved deletions, pass the
 exact set as `delete_ids=frozenset({"A", "B"})`.
 
 Each domain builds its own plan and returns public `Report` values. The
-[coordinator](src/fastmail_sync/sync.py) owns the ordering between domains.
+[coordinator](fastmailctl/src/fastmailctl/controller.py) orders their changes.
 Preview reports flag paths awaiting an ID even when the rule text already
 matches.
 
@@ -232,7 +233,7 @@ matches.
 To test mailbox changes against Fastmail, set `FASTMAIL_API_TOKEN` and run
 
 ```sh
-uv run --locked pytest tests/test_live.py --live --tb=no
+uv run --locked --directory fastmailctl pytest tests/test_live.py --live --tb=no
 ```
 
 The tests create temporary labels with random names, exercise create/rename/order/ID

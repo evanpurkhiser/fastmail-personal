@@ -1,7 +1,2 @@
 /mise.local.toml
 /vars.sieve
-__pycache__/
-.venv/
-.pytest_cache/
-.ruff_cache/
-*.egg-info/

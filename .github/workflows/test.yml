@@ -11,6 +11,9 @@ jobs:
         python: ["3.14", "3.15"]
     env:
       UV_PYTHON: ${{ matrix.python }}
+    defaults:
+      run:
+        working-directory: fastmailctl
     runs-on: ubuntu-latest
     permissions:
       contents: read
