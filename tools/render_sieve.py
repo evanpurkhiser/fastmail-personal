@@ -2,102 +2,54 @@
 
 import argparse
 import os
-import re
+import sys
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent / "fastmail-sync" / "src"))
+
+from fastmail_sync.mailboxes.models import MailboxSpec
+from fastmail_sync.mailboxes.paths import mailbox_paths
+
+try:
+    from fastmail_sync.sieve.renderer import (
+        BOTTOM,
+        HOST,
+        MIDDLE,
+        RENT,
+        bind_labels,
+        sources,
+        variables,
+    )
+except ModuleNotFoundError as error:
+    if __name__ != "__main__" or error.name != "sievelib":
+        raise
+
+    project = Path(__file__).resolve().parent / "fastmail-sync"
+    os.execvp(
+        "uv", ["uv", "run", "--locked", "--project", str(project), "python", *sys.argv]
+    )
+
+__all__ = ["BOTTOM", "HOST", "MIDDLE", "SIEVE", "mailbox_ids", "render", "sections"]
+
 ROOT = Path(__file__).resolve().parents[1]
 SIEVE = ROOT / "sieve"
-HOST = "example.invalid"
-RENT = "rent"
-MIDDLE = ("flights", "security", "service", "apple-alerts")
-BOTTOM = (
-    "notifications",
-    "copies/start",
-    "orders",
-    "reservations",
-    "finance/completed",
-    "copies/end",
-    "finance/banking",
-    "finance/capital-one",
-    "finance/credit-reports",
-    "finance/investments",
-    "receipts/purchases",
-    "receipts/ride-share",
-    "cigna-claims",
-    "music",
-    "software-releases",
-    "usps-informed-delivery",
-    "codes",
-    "finance/venture-alerts",
-)
-FILING = re.compile(r'^(\s*fileinto (?::copy )?)"(INBOX\.[^"]+)";', re.MULTILINE)
 
 
-def mailbox_ids(path: Path) -> dict[str, str]:
+def mailbox_ids(path: Path) -> dict[str, str | None]:
     rows = tomllib.loads(path.read_text())["mailboxes"]
-    by_id = {row["id"]: row for row in rows if "id" in row}
-
-    if len(by_id) != len(rows):
-        raise ValueError("Rendering requires a unique ID for each label")
-
-    paths = {}
-
-    for label_id, row in by_id.items():
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", label_id):
-            raise ValueError("Invalid mailbox ID")
-
-        names = [row["name"]]
-        seen = {label_id}
-
-        while parent := row.get("parentId"):
-            if parent in seen or parent not in by_id:
-                raise ValueError(f"Invalid mailbox hierarchy for {label_id}")
-
-            seen.add(parent)
-            row = by_id[parent]
-            names.append(row["name"])
-
-        name = "INBOX." + ".".join(reversed(names))
-
-        if name in paths:
-            raise ValueError(f"Ambiguous mailbox path: {name}")
-
-        paths[name] = label_id
-
-    return paths
-
-
-def variables(host: str, alias: str) -> str:
-    label = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
-
-    if len(host) > 253 or not re.fullmatch(rf"{label}(?:[.]{label})+", host):
-        raise ValueError("Expected a domain name for SERVICE_EMAIL_HOST")
-
-    if not re.fullmatch(r"[A-Za-z0-9_+.-]+", alias):
-        raise ValueError("Invalid RENT_EMAIL_ALIAS")
-
-    return f'set "host" "{host}";\nset "rentAlias" "{alias}";'
+    return mailbox_paths(
+        tuple(
+            MailboxSpec(r["name"], id=r.get("id"), parent_id=r.get("parentId"))
+            for r in rows
+        )
+    )
 
 
 def sections(host: str = HOST, alias: str = RENT) -> tuple[str, str]:
     ids = mailbox_ids(ROOT / "mailboxes.toml")
-
-    def bind(match: re.Match[str]) -> str:
-        action, path = match.groups()
-
-        if path not in ids:
-            raise ValueError(f"Unknown mailbox: {path}")
-
-        return f'{action}:mailboxid "{ids[path]}" "{path}";'
-
-    def assemble(files: tuple[str, ...]) -> str:
-        source = "\n\n".join(
-            (SIEVE / f"{name}.sieve").read_text().strip() for name in files
-        )
-        return FILING.sub(bind, source)
-
-    return variables(host, alias) + "\n\n" + assemble(MIDDLE), assemble(BOTTOM)
+    source = sources(SIEVE, host, alias)
+    return bind_labels(source.middle, ids).text, bind_labels(source.bottom, ids).text
 
 
 def render(
@@ -132,6 +84,13 @@ if __name__ == "__main__":
             parser.error("--private requires SERVICE_EMAIL_HOST and RENT_EMAIL_ALIAS")
 
     try:
+        if (
+            args.private
+            and args.section != "vars"
+            and None in mailbox_ids(ROOT / "mailboxes.toml").values()
+        ):
+            parser.error("Private rendering requires assigned mailbox IDs")
+
         print(render(host, alias, args.section), end="")
     except ValueError as error:
         parser.error(str(error))

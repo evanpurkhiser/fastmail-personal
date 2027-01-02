@@ -1,0 +1,34 @@
+[project]
+name = "fastmail-sync"
+version = "0.1.0"
+description = "Declarative Fastmail mailbox and Sieve configuration"
+requires-python = ">=3.14"
+dependencies = [
+    "dataclasses-json>=0.6,<0.7",
+    "fastmail-sieve==0.7.0",
+    "jmapc>=0.3,<0.4",
+    "sievelib==1.7.0",
+    "tomlkit>=0.13,<1",
+]
+
+[project.scripts]
+mailbox-sync = "fastmail_sync.mailboxes.cli:main"
+fastmail-sync = "fastmail_sync.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest>=9,<10", "ruff>=0.15,<1", "ty>=0.0.115,<1"]
+
+[tool.ty.environment]
+extra-paths = [".."]
+
+[tool.ruff]
+extend = "../../ruff.toml"
+src = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "../test_*.py"]
+markers = ["live: isolated integration tests against Fastmail"]

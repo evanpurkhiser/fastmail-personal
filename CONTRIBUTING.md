@@ -3,7 +3,7 @@
 ## Editing filters
 
 Write native Sieve in the relevant topic file. The `MIDDLE` and `BOTTOM`
-lists in [the renderer](tools/render_sieve.py) set file order. List each
+lists in [the renderer](tools/fastmail-sync/src/fastmail_sync/sieve/renderer.py) set file order. List each
 file once. Keep rules that use `stop` ahead of the matches they should
 suppress.
 
@@ -50,7 +50,7 @@ automatically.
 
 ```sh
 prek run sieve-format --files $(find sieve -name '*.sieve')
-python tools/test_render_sieve.py
+uv run --locked --project tools/fastmail-sync python tools/test_render_sieve.py
 uv run --script tools/format_sieve.py --check-render
 python tools/render_sieve.py | less
 ```
@@ -81,7 +81,39 @@ The renderer generates the preamble in memory on every run. The ignored
 
 Keep private output out of Git and CI logs.
 
+## Reviewing and applying changes
+
+Run these from the repository root. Supply the [private variables](#private-variables)
+and a fastmail-sieve session locally. For example, with the credential helper
+installed and configured, run
+
+```sh
+export FASTMAIL_SIEVE_CREDENTIAL_COMMAND="fastmail-auth credentials"
+mise run status
+mise run diff
+mise run apply
+```
+
+Both labels and rules use the same session. Status summarizes mailbox changes
+and each Sieve section. Diff shows the proposed labels and managed rules,
+masking the two private assignments. If the parser cannot isolate private values
+confidently, the report hides the section’s diff. Both commands are read-only.
+
+Apply validates the assembled script with Fastmail, creates or moves labels
+and saves assigned IDs to `mailboxes.toml`. A new destination appears by
+path in the preview. Apply binds its ID and validates the final script before
+writing. It checks for concurrent Sieve edits, verifies the resulting script,
+then removes approved labels. Run one apply at a time. The writes are separate,
+so review a fresh diff after any failure.
+
 ## Preparing a Sieve migration
+
+The middle and bottom sections each need a pair of fastmail-sieve markers
+as standalone, top-level line comments.
+Until then, diff previews the proposed contents of each missing section and
+apply stops before any writes. Treat installing markers as a migration.
+The top section, UI rules and text outside the markers stay under Fastmail
+or manual control.
 
 Back up the live script. Render the two sections separately with
 `--section middle` and `--section bottom`. Use the combined preview for
@@ -97,3 +129,17 @@ Test the assembled result in Fastmail with overlapping matches, muted threads,
 spam, missing labels and both read and unread messages. Native address and
 substring tests can differ from indexed search on display names, punctuation
 and word boundaries. The local parser checks syntax only.
+
+## Changing labels
+
+Edit [mailboxes.toml](mailboxes.toml). Keep the label's ID when renaming or
+moving it. Set `parentId` to nest it under an existing label. Omitting
+`parentId` places it at the top level.
+
+Update affected Sieve paths in the same change. For a new parent, save
+its assigned ID before adding children. Run the [combined commands](#reviewing-and-applying-changes)
+and commit the resulting configuration, including new IDs.
+
+**Removing a label from the file proposes deletion and can delete mail.**
+Apply stops before writing unless you authorize each deletion by ID.
+See [deletion and concurrency](tools/fastmail-sync/README.md#deletion-and-concurrency).
