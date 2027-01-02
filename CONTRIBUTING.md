@@ -60,13 +60,9 @@ uv run --locked --directory fastmailctl pytest -m "not live"
 uv run --locked --directory fastmailctl ty check --error-on-warning
 ```
 
-These checks run without Fastmail credentials. The tests assemble both
-managed sections and check syntax, rule order and mailbox IDs.
-To format and parse one file, run
-
-```sh
-mise exec -- prek run sieve-format --files sieve/orders.sieve
-```
+These checks run without Fastmail credentials. `prek run --all-files`
+formats and parses all Sieve files. The tests assemble both managed
+sections and check syntax, rule order and mailbox IDs.
 
 ## Private variables
 
