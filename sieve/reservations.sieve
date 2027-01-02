@@ -20,6 +20,14 @@ if allof(
 # Restaurant reservations
 if anyof(
   allof(
+    string :is "${service}" "opentable",
+    header :matches "Subject" "Your reservation confirmation for *"
+  ),
+  allof(
+    string :is "${service}" "inline",
+    header :matches "Subject" "You have made a booking for a party of *"
+  ),
+  allof(
     address :is "From" "noreply@tabelog.com",
     header :contains "Subject" "[Reservation Confirmed]"
   ),
