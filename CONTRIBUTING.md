@@ -83,12 +83,19 @@ Keep private output out of Git and CI logs.
 
 ## Reviewing and applying changes
 
-Set the [private variables](#private-variables), install
-[fastmail-auth](https://github.com/evanpurkhiser/fastmail-auth#install)
-and run `fastmail-auth login`. Labels and rules share that session.
-Mailbox IDs in `mailboxes.toml` belong to this account.
+Install [fastmail-auth](https://github.com/evanpurkhiser/fastmail-auth#install)
+and check the saved session first.
 
-Preview changes from the repository root. Both commands are read-only.
+```sh
+fastmail-auth status
+```
+
+Check the account name. The IDs in `mailboxes.toml` are account-specific.
+Reuse a valid session for both labels and rules. Run `fastmail-auth login`
+only if the session is missing or expired.
+
+Set the [private variables](#private-variables) and preview changes from
+the repository root. Both commands are read-only.
 
 ```sh
 export FASTMAIL_SIEVE_CREDENTIAL_COMMAND="fastmail-auth credentials"
