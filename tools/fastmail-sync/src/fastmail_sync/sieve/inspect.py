@@ -3,10 +3,7 @@
 from collections.abc import Iterator
 from typing import Protocol
 
-from fastmail_sieve.sieve.lint import (  # type: ignore[import-untyped]
-    FASTMAIL_REQUIRE,
-    parse,
-)
+from fastmail_sieve.sieve.lint import FASTMAIL_REQUIRE, parse
 
 from ..errors import ErrorCode, SyncError
 from .lexer import Token, literal, replace_tokens, tokens

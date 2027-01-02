@@ -4,11 +4,9 @@ import os
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from fastmail_sieve.fastmail.blocks import RemoteScript  # type: ignore[import-untyped]
-from fastmail_sieve.fastmail.credentials import (  # type: ignore[import-untyped]
-    load_credentials,
-)
+from fastmail_sieve.fastmail.blocks import RemoteScript
 
+from .credentials import load_session
 from .errors import ErrorCode, SyncError
 from .mailboxes import planner as mailboxes
 from .mailboxes.api import FastmailAPI, SessionClient
@@ -68,14 +66,7 @@ class Sync:
                 ErrorCode.CONFIG, "Set SERVICE_EMAIL_HOST and RENT_EMAIL_ALIAS."
             )
 
-        try:
-            credentials = load_credentials()
-        except RuntimeError:
-            raise SyncError(
-                ErrorCode.CONFIG,
-                "Check your fastmail-sieve session or credential command.",
-            ) from None
-
+        credentials = load_session()
         api = FastmailAPI(SessionClient.connect(credentials))
         return cls(root.resolve(), api, FastmailSieve(credentials), host, alias)
 

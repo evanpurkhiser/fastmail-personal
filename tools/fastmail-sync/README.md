@@ -114,7 +114,9 @@ requires `mailboxes = []` and `--allow-empty`.
 
 Run one apply at a time. JMAP `ifInState` rejects stale plans. Batches can
 partially succeed. The tool reports each failure and leaves retries to the
-operator. Plans larger than the server's single-batch limit are rejected.
+operator. The combined command checks the create/update and deletion
+batches separately against the server limit before writing. It blocks
+deletions when a Sieve destination depends on a variable.
 
 ### Development
 
@@ -124,17 +126,18 @@ Install the repository's pinned tooling and Git hooks from the repository root:
 mise install
 mise exec -- prek install
 mise exec -- prek run --all-files
-uv run --locked --project tools/fastmail-sync pytest tools/test_combined_sync.py
 ```
 
 Prek runs Ruff, typo checks, file hygiene checks, and shell/workflow checks.
-Run the Python tests and type checks from `tools/fastmail-sync`:
+Development uses Python 3.15. CI runs the offline suite and type checks on
+3.14 and 3.15. From `tools/fastmail-sync`, check the package and sibling
+scripts together:
 
 ```sh
-uv run pytest
-uv run mypy src tests
-uv run ruff check .
-uv run ruff format --check .
+uv run --locked pytest -m "not live"
+uv run --locked ty check --error-on-warning ..
+uv run --locked ruff check ..
+uv run --locked ruff format --check ..
 ```
 
 Live integration tests require explicit opt-in and an API token:

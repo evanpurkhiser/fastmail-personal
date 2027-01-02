@@ -20,19 +20,15 @@ requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["pytest>=9,<10", "ruff>=0.15,<1", "mypy>=1.19,<2"]
+dev = ["pytest>=9,<10", "ruff>=0.15,<1", "ty>=0.0.115,<1"]
 
-[tool.mypy]
-python_version = "3.14"
-strict = true
+[tool.ty.environment]
+extra-paths = [".."]
 
 [tool.ruff]
-target-version = "py314"
-line-length = 88
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM"]
+extend = "../../ruff.toml"
+src = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "../test_*.py"]
 markers = ["live: isolated integration tests against Fastmail"]

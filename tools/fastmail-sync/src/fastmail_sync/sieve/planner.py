@@ -1,11 +1,8 @@
 from dataclasses import dataclass, replace
 
-from fastmail_sieve.fastmail.blocks import RemoteScript  # type: ignore[import-untyped]
-from fastmail_sieve.sieve.lint import check_file  # type: ignore[import-untyped]
-from fastmail_sieve.sieve.script import (  # type: ignore[import-untyped]
-    MARKER_PAIRS,
-    mentions_marker,
-)
+from fastmail_sieve.fastmail.blocks import RemoteScript
+from fastmail_sieve.sieve.lint import check_file
+from fastmail_sieve.sieve.script import MARKER_PAIRS, mentions_marker
 
 from ..errors import ErrorCode, SyncError
 from ..report import Report, compare

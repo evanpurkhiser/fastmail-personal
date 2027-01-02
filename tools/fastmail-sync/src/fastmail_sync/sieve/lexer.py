@@ -4,7 +4,7 @@ import re
 from collections.abc import Iterable, Iterator
 from typing import NamedTuple
 
-from sievelib.parser import Lexer, ParseError, Parser  # type: ignore[import-untyped]
+from sievelib.parser import Lexer, ParseError, Parser
 
 from ..errors import ErrorCode, SyncError
 

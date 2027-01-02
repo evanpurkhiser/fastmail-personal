@@ -27,7 +27,7 @@ def test_reviewed_update_is_read_only() -> None:
     fields["name"] = "Other"
 
     with pytest.raises(TypeError):
-        update.fields["name"] = "Other"  # type: ignore[index]
+        update.fields["name"] = "Other"  # ty: ignore[invalid-assignment]
 
     assert update.fields == {"name": "Purchases"}
 

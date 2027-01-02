@@ -61,10 +61,10 @@ class IsolatedAPI:
             snapshot, mailboxes=tuple(m for m in snapshot.mailboxes if m.id in self.ids)
         )
 
-    def apply(self, changes: Plan) -> ApplyResult:
-        assert all(m.id in self.ids for m in changes.deletes)
-        assert all(u.id in self.ids for u in changes.updates)
-        result = self.api.apply(changes)
+    def apply(self, plan: Plan) -> ApplyResult:
+        assert all(m.id in self.ids for m in plan.deletes)
+        assert all(u.id in self.ids for u in plan.updates)
+        result = self.api.apply(plan)
         self.ids.update(b.id for b in result.bindings)
         return result
 

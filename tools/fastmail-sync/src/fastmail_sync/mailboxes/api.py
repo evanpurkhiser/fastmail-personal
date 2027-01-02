@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 
 from dataclasses_json import config
-from fastmail_sieve.fastmail import jmap  # type: ignore[import-untyped]
+from fastmail_sieve.fastmail import jmap
 from jmapc import Client, Mailbox
 from jmapc.api import APIRequest, decode_method_responses
 from jmapc.constants import JMAP_URN_CORE
@@ -15,6 +15,7 @@ from jmapc.methods import (
     ResponseOrError,
 )
 
+from ..credentials import SessionCredentials
 from ..errors import ErrorCode, SyncError
 from .models import (
     ApplyResult,
@@ -80,18 +81,28 @@ def _remote_mailbox(mailbox: Mailbox) -> RemoteMailbox:
 class SessionClient:
     """Use the same primary account and HTTP transport as Sieve."""
 
-    credentials: dict[str, str] = field(repr=False)
+    credentials: SessionCredentials = field(repr=False)
     account_id: str
     max_objects_in_set: int
 
     @classmethod
-    def connect(cls, credentials: dict[str, str]) -> SessionClient:
+    def connect(cls, credentials: SessionCredentials) -> SessionClient:
         session = jmap.get_session(credentials)
-        return cls(
-            credentials,
-            session["primaryAccounts"][jmap.MAIL],
-            session["capabilities"][JMAP_URN_CORE]["maxObjectsInSet"],
-        )
+        try:
+            account = session["primaryAccounts"][jmap.MAIL]
+            limit = session["capabilities"][JMAP_URN_CORE]["maxObjectsInSet"]
+        except KeyError, TypeError:
+            raise SyncError(ErrorCode.API, "Incomplete JMAP session.") from None
+
+        if (
+            not isinstance(account, str)
+            or not account
+            or type(limit) is not int
+            or limit < 1
+        ):
+            raise SyncError(ErrorCode.API, "Invalid JMAP account or batch limit.")
+
+        return cls(credentials, account, limit)
 
     def request(self, method: Method) -> ResponseOrError:
         request = APIRequest.from_calls(self.account_id, method)
