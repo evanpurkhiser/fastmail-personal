@@ -167,6 +167,7 @@ parentId = "P3do"
 # 04 Orders/Food
 [[mailboxes]]
 name = "Food"
+id = "PLVV"
 parentId = "P3do"
 
 # 04 Orders/Returns
