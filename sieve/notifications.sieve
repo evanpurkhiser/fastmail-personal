@@ -11,6 +11,15 @@ if allof(
   stop;
 }
 
+# Archive GitHub Copilot access renewals
+if allof(
+  string :is "${service}" "github",
+  header :is "Subject" "Your GitHub Copilot access has been renewed"
+) {
+  addflag "\\Seen";
+  fileinto :specialuse "\\Archive" "INBOX.Archive";
+}
+
 # Archive routine privacy and terms updates
 if allof(
   header :contains "Subject" [
