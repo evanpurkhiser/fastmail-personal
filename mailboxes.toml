@@ -132,6 +132,7 @@ parentId = "P3LF"
 # 03 Reservations/Fitness
 [[mailboxes]]
 name = "Fitness"
+id = "PL8J"
 parentId = "P3LF"
 
 # 03 Reservations/Flights
