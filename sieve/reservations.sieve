@@ -1,6 +1,6 @@
 # Booking.com hotel confirmations and payment updates
 if allof(
-  address :is "From" "noreply@booking.com",
+  string :is "${service}" "booking",
   header :contains "Subject" [
     "Your booking is confirmed",
     "here's a payment update from"

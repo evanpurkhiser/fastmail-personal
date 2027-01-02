@@ -28,7 +28,7 @@ if allof(
 
 # Apple receipts
 if allof(
-  address :is "From" "no_reply@email.apple.com",
+  string :is "${service}" "apple",
   header :contains "Subject" "Your receipt from Apple"
 ) {
   addflag "\\Seen";
