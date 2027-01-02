@@ -6,20 +6,29 @@ import sys
 import tomllib
 from pathlib import Path
 
-# Keep the standalone preview usable with only the standard library.
 sys.path.insert(0, str(Path(__file__).parent / "fastmail-sync" / "src"))
 
 from fastmail_sync.mailboxes.models import MailboxSpec
 from fastmail_sync.mailboxes.paths import mailbox_paths
-from fastmail_sync.sieve.renderer import (
-    BOTTOM,
-    HOST,
-    MIDDLE,
-    RENT,
-    bind_labels,
-    sources,
-    variables,
-)
+
+try:
+    from fastmail_sync.sieve.renderer import (
+        BOTTOM,
+        HOST,
+        MIDDLE,
+        RENT,
+        bind_labels,
+        sources,
+        variables,
+    )
+except ModuleNotFoundError as error:
+    if __name__ != "__main__" or error.name != "sievelib":
+        raise
+
+    project = Path(__file__).resolve().parent / "fastmail-sync"
+    os.execvp(
+        "uv", ["uv", "run", "--locked", "--project", str(project), "python", *sys.argv]
+    )
 
 __all__ = ["BOTTOM", "HOST", "MIDDLE", "SIEVE", "mailbox_ids", "render", "sections"]
 

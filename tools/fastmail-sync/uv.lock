@@ -278,6 +278,7 @@ dependencies = [
     { name = "dataclasses-json" },
     { name = "fastmail-sieve" },
     { name = "jmapc" },
+    { name = "sievelib" },
     { name = "tomlkit" },
 ]
 
@@ -293,6 +294,7 @@ requires-dist = [
     { name = "dataclasses-json", specifier = ">=0.6,<0.7" },
     { name = "fastmail-sieve", specifier = "==0.7.0" },
     { name = "jmapc", specifier = ">=0.3,<0.4" },
+    { name = "sievelib", specifier = "==1.7.0" },
     { name = "tomlkit", specifier = ">=0.13,<1" },
 ]
 

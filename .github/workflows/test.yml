@@ -17,7 +17,7 @@ jobs:
       - run: uv sync --locked
         working-directory: tools/fastmail-sync
       - name: Check Sieve ordering, label references and private rendering
-        run: python tools/test_render_sieve.py
+        run: uv run --locked --project tools/fastmail-sync python tools/test_render_sieve.py
       - name: Parse both Fastmail custom sections
         run: uv run --script tools/format_sieve.py --check-render
       - name: Check coordinated mailbox and Sieve changes offline

@@ -7,6 +7,7 @@ dependencies = [
     "dataclasses-json>=0.6,<0.7",
     "fastmail-sieve==0.7.0",
     "jmapc>=0.3,<0.4",
+    "sievelib==1.7.0",
     "tomlkit>=0.13,<1",
 ]
 

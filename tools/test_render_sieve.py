@@ -1,11 +1,12 @@
 import os
-import re
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from fastmail_sync.sieve.inspect import actions
+from fastmail_sync.sieve.lexer import literal
 from render_sieve import (
     BOTTOM,
     HOST,
@@ -109,18 +110,14 @@ class RuleTest(unittest.TestCase):
     def test_native_actions_and_stable_ids(self):
         script = render()
         ids = mailbox_ids(SIEVE.parent / "mailboxes.toml")
-        for name in MIDDLE + BOTTOM:
-            source = (SIEVE / f"{name}.sieve").read_text().strip()
-            for target in set(
-                re.findall(r'fileinto (?::copy )?"(INBOX[^"]+)"', source)
-            ):
-                if ids[target] is None:
-                    continue
-
-                source = source.replace(
-                    f'"{target}";', f':mailboxid "{ids[target]}" "{target}";'
+        for action in actions(script):
+            if action.name != "fileinto" or "specialuse" in action.extra_arguments:
+                continue
+            path = literal(action.arguments["mailbox"])
+            if ids[path] is not None:
+                self.assertEqual(
+                    literal(action.extra_arguments["mailboxid"]), ids[path]
                 )
-            self.assertIn(source, script)
 
 
 if __name__ == "__main__":

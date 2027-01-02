@@ -1,9 +1,12 @@
 """Render the repository sources without requiring a Fastmail session."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path
+
+from .lexer import Token, literal, tokens
 
 HOST = "example.invalid"
 RENT = "rent"
@@ -28,7 +31,6 @@ BOTTOM = (
     "codes",
     "finance/venture-alerts",
 )
-FILING = re.compile(r'^(\s*fileinto (?::copy )?)"(INBOX\.[^"]+)";', re.MULTILINE)
 
 
 def variables(host: str, alias: str) -> str:
@@ -64,20 +66,47 @@ class Fragment:
     pending: frozenset[str]
 
 
+def destinations(source: bytes) -> Iterator[Token]:
+    """The last argument of fileinto is its mailbox, after any tagged arguments."""
+    code = (
+        t for t in tokens(source) if t.kind not in {"hash_comment", "bracket_comment"}
+    )
+    for token in code:
+        if token.kind != "identifier" or token.value.lower() != b"fileinto":
+            continue
+
+        args = list(takewhile(lambda t: t.kind != "semicolon", code))
+        if any(t.value.lower() in {b":mailboxid", b":specialuse"} for t in args):
+            continue
+
+        if not args or args[-1].kind != "string":
+            raise ValueError("Expected a quoted fileinto destination.")
+
+        yield args[-1]
+
+
 def bind_labels(source: str, ids: Mapping[str, str | None]) -> Fragment:
     pending = set[str]()
+    data = source.encode()
+    output = bytearray()
+    cursor = 0
 
-    def bind(match: re.Match[str]) -> str:
-        action, path = match.groups()
+    for target in destinations(data):
+        path = literal(target.value.decode())
+        if not path.startswith("INBOX."):
+            continue
 
         if path not in ids:
             raise ValueError(f"Unknown mailbox: {path}")
 
-        if ids[path] is None:
+        key = ids[path]
+        if key is None:
             pending.add(path)
-            return match.group()
+            continue
 
-        return f'{action}:mailboxid "{ids[path]}" "{path}";'
+        output.extend(data[cursor : target.start])
+        output.extend(f':mailboxid "{key}" '.encode())
+        cursor = target.start
 
-    text = FILING.sub(bind, source)
-    return Fragment(text, frozenset(pending))
+    output.extend(data[cursor:])
+    return Fragment(output.decode(), frozenset(pending))

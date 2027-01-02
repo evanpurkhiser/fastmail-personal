@@ -1,6 +1,5 @@
 """Inspect Sieve actions, including those nested inside conditions."""
 
-import re
 from collections.abc import Iterator
 from typing import Protocol
 
@@ -10,6 +9,7 @@ from fastmail_sieve.sieve.lint import (  # type: ignore[import-untyped]
 )
 
 from ..errors import ErrorCode, SyncError
+from .lexer import literal
 
 
 class Command(Protocol):
@@ -31,17 +31,6 @@ def actions(text: str) -> Iterator[Command]:
         raise SyncError(
             ErrorCode.CONFIG, "Cannot inspect the live Sieve script."
         ) from None
-
-
-def literal(token: object) -> str:
-    if (
-        not isinstance(token, str)
-        or not token.startswith('"')
-        or not token.endswith('"')
-    ):
-        raise SyncError(ErrorCode.CONFIG, "Expected a quoted Sieve literal.")
-
-    return re.sub(r"\\(.)", r"\1", token[1:-1])
 
 
 def private_values(text: str) -> tuple[str, ...]:

@@ -50,7 +50,7 @@ automatically.
 
 ```sh
 prek run sieve-format --files $(find sieve -name '*.sieve')
-python tools/test_render_sieve.py
+uv run --locked --project tools/fastmail-sync python tools/test_render_sieve.py
 uv run --script tools/format_sieve.py --check-render
 python tools/render_sieve.py | less
 ```
