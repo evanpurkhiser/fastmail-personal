@@ -4,15 +4,18 @@ from pathlib import Path
 from typing import TypedDict
 
 import pytest
-import render_sieve
 from fastmail_sieve.fastmail import blocks, jmap
 from fastmail_sieve.sieve.script import MARKER_START, managed_block
+
 from fastmail_sync import cli, sync
 from fastmail_sync.credentials import SessionCredentials
 from fastmail_sync.errors import SyncError
 from fastmail_sync.mailboxes.config import load
+from fastmail_sync.mailboxes.paths import mailbox_paths
 from fastmail_sync.report import format_reports
 from fastmail_sync.sieve import planner, renderer
+from fastmail_sync.sieve.inspect import actions
+from fastmail_sync.sieve.lexer import literal
 
 HOST = "secret.example"
 ALIAS = "private-alias"
@@ -158,16 +161,33 @@ def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Server:
 
 def test_repository_sections_parse_with_planned_ids() -> None:
     root = Path(__file__).resolve().parents[1]
-    ids = render_sieve.mailbox_ids(root / "mailboxes.toml")
+    ids = mailbox_paths(load(root / "mailboxes.toml").specs)
     live = blocks.RemoteScript.from_json(Server().script)
     source = renderer.sources(root / "sieve", HOST, ALIAS)
-    target = planner.plan(live, source, ids).target
-    assert (target.middle, target.end) == (
-        "  # before\n"
-        + managed_block(render_sieve.sections(HOST, ALIAS)[0])
-        + "# after\n",
-        managed_block(render_sieve.sections(HOST, ALIAS)[1]),
+    changes = planner.plan(live, source, ids)
+    target = changes.target
+    assert target.middle == (
+        "  # before\n" + managed_block(changes.middle.desired.text) + "# after\n"
     )
+    assert target.end == managed_block(changes.bottom.desired.text)
+
+    for section in (target.middle, target.end):
+        for action in actions(section):
+            if action.name != "fileinto" or "specialuse" in action.extra_arguments:
+                continue
+
+            path = literal(action.arguments["mailbox"])
+            if ids[path] is not None:
+                assert literal(action.extra_arguments["mailboxid"]) == ids[path]
+
+
+@pytest.mark.parametrize("name", ["SERVICE_EMAIL_HOST", "RENT_EMAIL_ALIAS"])
+def test_sync_requires_private_settings(
+    server: Server, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.delenv(name)
+    with pytest.raises(SyncError, match=name):
+        sync.Sync.connect(Path.cwd())
 
 
 def test_read_only_preview_and_private_values(

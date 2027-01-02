@@ -8,8 +8,6 @@ from pathlib import Path
 
 from .lexer import Token, literal, replace_tokens, tokens
 
-HOST = "example.invalid"
-RENT = "rent"
 MIDDLE = ("flights", "security", "service", "apple-alerts")
 BOTTOM = (
     "notifications",

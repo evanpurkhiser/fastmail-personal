@@ -11,9 +11,6 @@ jobs:
         python: ["3.14", "3.15"]
     env:
       UV_PYTHON: ${{ matrix.python }}
-    defaults:
-      run:
-        working-directory: tools/fastmail-sync
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -23,6 +20,4 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4.2.0
       - run: uv run --locked pytest -m "not live"
-      - run: uv run --locked ty check --error-on-warning --python-version "${{ matrix.python }}" ..
-      - name: Parse both Fastmail custom sections
-        run: uv run --script ../format_sieve.py --check-render
+      - run: uv run --locked ty check --error-on-warning --python-version "${{ matrix.python }}"
