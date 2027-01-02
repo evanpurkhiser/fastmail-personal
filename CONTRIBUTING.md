@@ -60,9 +60,9 @@ uv run --locked --directory fastmailctl pytest -m "not live"
 uv run --locked --directory fastmailctl ty check --error-on-warning
 ```
 
-The `sieve-format` hook formats and parses changed Sieve files. The tests
-assemble both managed sections with example values and check syntax, rule
-order and mailbox IDs. These checks run without Fastmail credentials.
+These checks run without Fastmail credentials. `prek run --all-files`
+formats and parses all Sieve files. The tests assemble both managed
+sections and check syntax, rule order and mailbox IDs.
 
 ## Private variables
 
@@ -79,21 +79,35 @@ Keep private output out of Git and CI logs.
 
 ## Reviewing and applying changes
 
-Run these from the repository root. Supply the [private variables](#private-variables)
-and a fastmail-sieve session locally. For example, with the credential helper
-installed and configured, run
+Install [fastmail-auth](https://github.com/evanpurkhiser/fastmail-auth#install)
+and check the saved session first.
+
+```sh
+fastmail-auth status
+```
+
+Check the account name. The IDs in `mailboxes.toml` are account-specific.
+Reuse a valid session for both labels and rules. Run `fastmail-auth login`
+only if the session is missing or expired.
+
+Set the [private variables](#private-variables) and preview changes from
+the repository root. Both commands are read-only.
 
 ```sh
 export FASTMAIL_SIEVE_CREDENTIAL_COMMAND="fastmail-auth credentials"
 mise run status
 mise run diff
-mise run apply
 ```
 
-Both labels and rules use the same session. Status summarizes mailbox changes
-and each Sieve section. Diff shows the proposed labels and managed rules,
-masking the two private assignments. If the parser cannot isolate private values
-confidently, the report hides the section’s diff. Both commands are read-only.
+Status summarizes mailbox changes and each Sieve section. The diff masks
+both private assignments and hides a section if it cannot isolate them safely.
+
+Review both labels and rules before applying. This command builds a fresh
+plan and writes changes without prompting.
+
+```sh
+mise run apply
+```
 
 Apply validates the assembled script with Fastmail, creates or moves labels
 and saves assigned IDs to `mailboxes.toml`. A new destination appears by
@@ -175,22 +189,24 @@ deletions when a Sieve destination depends on a variable.
 
 ### Mailbox-only operations
 
-Use `fastmailctl mailboxes` for exports and independent label maintenance. Check
-Sieve references before deleting a label with this command. Supply a
-Fastmail API token with Email read/write access through `FASTMAIL_API_TOKEN`
-or `--token-stdin`.
+Skip this section when using the combined `mise` tasks. For exports or
+independent label maintenance, supply a Fastmail API token with Email
+read/write access through `FASTMAIL_API_TOKEN` or `--token-stdin`.
 
 ```sh
 uv run --locked --project fastmailctl fastmailctl mailboxes export
 uv run --locked --project fastmailctl fastmailctl mailboxes status
 uv run --locked --project fastmailctl fastmailctl mailboxes plan
+```
+
+Compare the export with `mailboxes.toml` before the first mailbox-only apply.
+Review the plan and check Sieve references before deleting a label.
+
+```sh
 uv run --locked --project fastmailctl fastmailctl mailboxes apply --write
 ```
 
-Compare the exported TOML with `mailboxes.toml` before the first apply.
-The plan shows a unified diff. Apply sends a single JMAP batch and verifies
-the result against the configuration.
-
+Mailbox-only apply sends one JMAP batch and verifies the result.
 `--write` inserts assigned IDs into the original TOML while preserving comments,
 formatting, and entry order. New or adopted mailboxes require this option. Writes
 are atomic and reject concurrent file edits. Successful creation IDs are written
