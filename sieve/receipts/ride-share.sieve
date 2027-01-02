@@ -1,7 +1,14 @@
 # Uber ride receipts
-if allof(
-  address :is "From" "noreply@uber.com",
-  header :contains "Subject" "trip with Uber"
+if anyof(
+  allof(
+    address :is "From" "noreply@uber.com",
+    header :contains "Subject" "trip with Uber"
+  ),
+  allof(
+    string :is "${service}" "uber",
+    address :is "From" "noreply@uberegui.com",
+    header :contains "Subject" "電子發票開立通知"
+  )
 ) {
   addflag "\\Seen";
   fileinto "INBOX.02 Receipts.Ride Share.Uber Ride";
