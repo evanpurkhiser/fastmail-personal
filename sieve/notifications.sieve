@@ -32,3 +32,12 @@ if allof(
   addflag "\\Seen";
   fileinto :specialuse "\\Archive" "INBOX.Archive";
 }
+
+# Archive The RealReal digests
+if allof(
+  address :is "From" "therealrealservice@e.therealreal.com",
+  header :is "Subject" "Here's the Latest"
+) {
+  addflag "\\Seen";
+  fileinto :specialuse "\\Archive" "INBOX.Archive";
+}
