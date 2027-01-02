@@ -1,10 +1,11 @@
 [project]
 name = "fastmail-sync"
 version = "0.1.0"
-description = "Declarative Fastmail mailbox configuration"
+description = "Declarative Fastmail mailbox and Sieve configuration"
 requires-python = ">=3.14"
 dependencies = [
     "dataclasses-json>=0.6,<0.7",
+    "fastmail-sieve==0.7.0",
     "jmapc>=0.3,<0.4",
     "tomlkit>=0.13,<1",
 ]

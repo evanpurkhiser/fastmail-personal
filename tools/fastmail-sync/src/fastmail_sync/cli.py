@@ -33,20 +33,9 @@ def arguments(argv: Sequence[str] | None = None) -> Options:
         "--write", action="store_true", help="Save newly assigned IDs during apply."
     )
     parser.add_argument(
-        "--allow-empty",
-        action="store_true",
-        help="Allow removal of every custom mailbox.",
-    )
-    parser.add_argument(
         "--token-stdin", action="store_true", help="Read the API token from stdin."
     )
-    parser.add_argument(
-        "--delete",
-        action="append",
-        default=[],
-        metavar="ID",
-        help="Delete this label and mail left in no mailbox. Repeat per ID.",
-    )
+    add_deletion_options(parser)
     args = parser.parse_args(argv)
 
     if args.delete and args.command != "apply":
@@ -62,6 +51,29 @@ def arguments(argv: Sequence[str] | None = None) -> Options:
         args.allow_empty,
         args.token_stdin,
         frozenset(args.delete),
+    )
+
+
+def add_deletion_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="Allow removal of every custom mailbox.",
+    )
+    parser.add_argument(
+        "--delete",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="Delete this label and mail left in no mailbox. Repeat per ID.",
+    )
+
+
+def summary(changes: Plan) -> None:
+    print(
+        f"Create {len(changes.creates)}, update {len(changes.updates)}, "
+        f"delete {len(changes.deletes)}, "
+        f"recover {len(changes.bindings)} IDs."
     )
 
 
@@ -102,11 +114,7 @@ def run(options: Options) -> int:
         if options.command in {"status", "plan"}:
             changes = plan(api.get(), config.specs, allow_empty=options.allow_empty)
             if options.command == "status":
-                print(
-                    f"Create {len(changes.creates)}, update {len(changes.updates)}, "
-                    f"delete {len(changes.deletes)}, "
-                    f"recover {len(changes.bindings)} IDs."
-                )
+                summary(changes)
             else:
                 display(changes)
             return 0

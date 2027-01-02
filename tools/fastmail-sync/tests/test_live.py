@@ -72,6 +72,7 @@ class IsolatedAPI:
 
         # Unexpected mail in a test label must never be discarded by cleanup.
         assert all(m.total_emails == 0 for m in remaining)
+        assert isinstance(self.api.client, Client)
         response = self.api.client.request(
             MailboxSet(
                 destroy=[m.id for m in remaining],

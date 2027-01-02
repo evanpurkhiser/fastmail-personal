@@ -8,6 +8,10 @@ Fastmail manages retention. Under **05 Notifications**, GitHub Actions
 expires after one day and One-Time Codes after two. Pinned messages are
 exempt. Mail with another label survives when the expiring label is removed.
 
+Use `mise run status` and `mise run diff` to review labels and Sieve rules
+together. See [the setup and migration guide](CONTRIBUTING.md#reviewing-and-applying-changes)
+before running `mise run apply`.
+
 ## Find a filter
 
 | Mail | Rules |

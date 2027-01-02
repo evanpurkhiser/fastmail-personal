@@ -1,7 +1,10 @@
 from dataclasses import dataclass, field
 
 from dataclasses_json import config
+from fastmail_sieve.fastmail import jmap  # type: ignore[import-untyped]
 from jmapc import Client, Mailbox
+from jmapc.api import APIRequest, decode_method_responses
+from jmapc.constants import JMAP_URN_CORE
 from jmapc.errors import Error
 from jmapc.methods import (
     MailboxGet,
@@ -75,19 +78,57 @@ def _remote_mailbox(mailbox: Mailbox) -> RemoteMailbox:
 
 
 @dataclass(slots=True)
+class SessionClient:
+    """Use the same primary account and HTTP transport as Sieve."""
+
+    credentials: dict[str, str] = field(repr=False)
+    account_id: str
+    max_objects_in_set: int
+
+    @classmethod
+    def connect(cls, credentials: dict[str, str]) -> SessionClient:
+        session = jmap.get_session(credentials)
+        return cls(
+            credentials,
+            session["primaryAccounts"][jmap.MAIL],
+            session["capabilities"][JMAP_URN_CORE]["maxObjectsInSet"],
+        )
+
+    def request(self, method: Method) -> ResponseOrError:
+        request = APIRequest.from_calls(self.account_id, method)
+        name, args, ref = request.method_calls[0]
+
+        try:
+            result = jmap.invoke(self.credentials, request.using, name, args)
+        except jmap.MethodError as error:
+            return Error(type=error.type)
+
+        if result.get("accountId") != self.account_id:
+            raise SyncError(ErrorCode.CONFLICT, "Unexpected mailbox account.")
+
+        return decode_method_responses([(name, result, ref)])[0].response
+
+
+@dataclass(slots=True)
 class FastmailAPI:
-    client: Client = field(repr=False)
+    client: Client | SessionClient = field(repr=False)
 
     @classmethod
     def from_token(cls, token: str) -> FastmailAPI:
         return cls(Client.create_with_api_token("api.fastmail.com", token))
 
     def close(self) -> None:
-        self.client.requests_session.close()
+        if isinstance(self.client, Client):
+            self.client.requests_session.close()
 
     def _request(self, method: Method) -> ResponseOrError:
         try:
+            if isinstance(self.client, SessionClient):
+                return self.client.request(method)
+
             return self.client.request(method, single_response=True)
+        except SyncError:
+            raise
         except Exception as error:
             # HTTP exceptions may retain authenticated requests. Never render them.
             raise SyncError(
@@ -130,7 +171,13 @@ class FastmailAPI:
 
         count = len(plan.creates) + len(plan.updates) + len(plan.deletes)
 
-        if count > self.client.jmap_session.capabilities.core.max_objects_in_set:
+        limit = (
+            self.client.max_objects_in_set
+            if isinstance(self.client, SessionClient)
+            else self.client.jmap_session.capabilities.core.max_objects_in_set
+        )
+
+        if count > limit:
             raise SyncError(ErrorCode.CONFIG, "Plan exceeds the server's batch limit.")
 
         response = self._request(

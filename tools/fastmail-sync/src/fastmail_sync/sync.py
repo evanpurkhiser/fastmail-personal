@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .config import ConfigFile, write_ids
 from .models import ApplyResult, ErrorCode, MailboxAPI, Plan, SyncError
@@ -34,6 +34,27 @@ def synchronize(
     if on_plan:
         on_plan(changes)
 
+    return apply_plan(
+        api,
+        config,
+        changes,
+        write=write,
+        allow_empty=allow_empty,
+        delete_ids=delete_ids,
+    )
+
+
+def apply_plan(
+    api: MailboxAPI,
+    config: ConfigFile,
+    changes: Plan,
+    *,
+    write: bool,
+    allow_empty: bool,
+    delete_ids: frozenset[str],
+    sync_rules: Callable[[ConfigFile], None] | None = None,
+) -> SyncResult:
+    """When managing rules, keep old destinations until the new script is verified."""
     if delete_ids != {mailbox.id for mailbox in changes.deletes}:
         raise SyncError(
             ErrorCode.CONFIG,
@@ -44,6 +65,46 @@ def synchronize(
     if (changes.creates or changes.bindings) and not write:
         raise SyncError(ErrorCode.CONFIG, "New or adopted mailboxes require --write.")
 
+    first = replace(changes, deletes=()) if sync_rules else changes
+    batch = apply_batch(api, config, first)
+
+    if not first.has_writes and not sync_rules:
+        return batch
+
+    def verify(*, pending_deletes: bool = False) -> Plan:
+        remaining = plan(api.get(), batch.config.specs, allow_empty=allow_empty)
+        expected = changes.deletes if pending_deletes else ()
+
+        if (
+            remaining.account_id != changes.account_id
+            or remaining.creates
+            or remaining.updates
+            or remaining.bindings
+            or remaining.deletes != expected
+        ):
+            raise SyncError(
+                ErrorCode.VERIFICATION,
+                "Remote configuration did not converge. Review the diff.",
+            )
+
+        return remaining
+
+    remaining = verify(pending_deletes=sync_rules is not None)
+
+    if sync_rules:
+        sync_rules(batch.config)
+
+    if not remaining.deletes:
+        return batch
+
+    final = apply_batch(api, batch.config, remaining)
+    verify()
+    return SyncResult(
+        changes, replace(batch.result, deleted=final.result.deleted), batch.config
+    )
+
+
+def apply_batch(api: MailboxAPI, config: ConfigFile, changes: Plan) -> SyncResult:
     if config.path.is_symlink() or config.path.read_text() != config.text:
         raise SyncError(ErrorCode.CONFLICT, "Config changed before apply; rerun.")
 
@@ -58,14 +119,5 @@ def synchronize(
         raise SyncError(
             ErrorCode.API, f"Partial apply; successful IDs saved. {details}"
         )
-
-    if changes.has_writes:
-        remaining = plan(api.get(), config.specs, allow_empty=allow_empty)
-
-        if remaining.has_writes or remaining.bindings:
-            raise SyncError(
-                ErrorCode.VERIFICATION,
-                "Remote configuration did not converge; rerun plan.",
-            )
 
     return SyncResult(changes, result, config)

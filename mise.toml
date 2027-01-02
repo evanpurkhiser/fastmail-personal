@@ -7,13 +7,13 @@ shellcheck = "0.11.0"
 actionlint = "1.7.12"
 
 [tasks.status]
-description = "Summarize mailbox changes without writing"
-run = "uv run --locked --project tools/fastmail-sync mailbox-sync status"
+description = "Summarize mailbox and Sieve changes"
+run = "uv run --locked --project tools/fastmail-sync python tools/sync.py status"
 
 [tasks.diff]
-description = "Preview the mailbox diff without writing"
-run = "uv run --locked --project tools/fastmail-sync mailbox-sync plan"
+description = "Preview mailbox and Sieve changes"
+run = "uv run --locked --project tools/fastmail-sync python tools/sync.py diff"
 
 [tasks.apply]
-description = "Apply mailbox changes and save assigned IDs locally"
-run = "uv run --locked --project tools/fastmail-sync mailbox-sync apply --write"
+description = "Apply and verify mailboxes and Sieve rules"
+run = "uv run --locked --project tools/fastmail-sync python tools/sync.py apply"

@@ -1,4 +1,4 @@
-## Fastmail mailbox sync
+## Fastmail sync
 
 Manage custom Fastmail labels locally from `mailboxes.toml`. Keep an existing
 label's ID when changing its name, parent or sort order. Omit the ID to
@@ -25,19 +25,28 @@ Omitting `sortOrder` leaves ordering unmanaged. An explicit `sortOrder = 0` rese
 ordering to the server's zero value. File order is preserved and does not control
 sidebar order.
 
-### API access
+### Commands
+
+From the repository root, [review and apply labels and Sieve together](../../CONTRIBUTING.md#reviewing-and-applying-changes).
+
+```sh
+mise run status
+mise run diff
+mise run apply
+```
+
+These commands use one fastmail-sieve session. Each mailbox batch uses
+JMAP `ifInState`. Apply verifies the new label hierarchy before updating
+Sieve and defers deletions until the script has been verified.
+
+### Mailbox-only operations
+
+For a label export or independent mailbox maintenance during migration,
+run `mailbox-sync` from this directory.
 
 Use a Fastmail API token with Email read/write access. Set `FASTMAIL_API_TOKEN`
 through your secret manager, or pass `--token-stdin` and redirect a secret source
 into stdin. Tokens are never accepted as command-line arguments.
-
-### Commands
-
-From the repository root, use `mise run status` for a summary and
-`mise run diff` for the read-only plan. After review, `mise run apply`
-applies the changes and records IDs locally.
-
-The corresponding commands from this directory are
 
 ```sh
 uv sync --locked
@@ -89,6 +98,7 @@ Install the repository's pinned tooling and Git hooks from the repository root:
 mise install
 mise exec -- prek install
 mise exec -- prek run --all-files
+uv run --locked --project tools/fastmail-sync pytest tools/test_combined_sync.py
 ```
 
 Prek runs Ruff, typo checks, file hygiene checks, and shell/workflow checks.
@@ -112,5 +122,5 @@ writeback/recovery/delete, and verify existing mailbox metadata remains unchange
 The destructive planner receives only test-owned mailboxes. Cleanup refuses to
 delete a test mailbox containing messages. No message bodies are read or sent.
 
-The package uses jmapc for session discovery and JMAP methods, a small dataclass
-adapter for Fastmail response fields, and tomlkit for TOML. jmapc is GPL-3.0 licensed.
+The package uses fastmail-sieve for the shared session, jmapc for JMAP
+methods and tomlkit for TOML. jmapc is GPL-3.0 licensed.

@@ -81,7 +81,37 @@ The renderer generates the preamble in memory on every run. The ignored
 
 Keep private output out of Git and CI logs.
 
+## Reviewing and applying changes
+
+Run these from the repository root. Supply the [private variables](#private-variables)
+and a fastmail-sieve session locally. For example, with the credential helper
+installed and configured, run
+
+```sh
+export FASTMAIL_SIEVE_CREDENTIAL_COMMAND="fastmail-auth credentials"
+mise run status
+mise run diff
+mise run apply
+```
+
+Both labels and rules use the same session. Status summarizes mailbox changes
+and each Sieve section. Diff shows the proposed labels and managed rules,
+masking the two private assignments. Both commands are read-only.
+
+Apply validates the assembled script with Fastmail, creates or moves labels
+and saves assigned IDs to `mailboxes.toml`. A new destination appears by
+path in the preview. Apply binds its ID and validates the final script before
+writing. It checks for concurrent Sieve edits, verifies the resulting script,
+then removes approved labels. Run one apply at a time. The writes are separate,
+so review a fresh diff after any failure.
+
 ## Preparing a Sieve migration
+
+The middle and bottom sections each need a pair of fastmail-sieve markers.
+Until then, diff previews the proposed contents of each missing section and
+apply stops before any writes. Treat installing markers as a migration.
+The top section, UI rules and text outside the markers stay under Fastmail
+or manual control.
 
 Back up the live script. Render the two sections separately with
 `--section middle` and `--section bottom`. Use the combined preview for
@@ -104,20 +134,10 @@ Edit [mailboxes.toml](mailboxes.toml). Keep the label's ID when renaming or
 moving it. Set `parentId` to nest it under an existing label. Omitting
 `parentId` places it at the top level.
 
-Run [mailbox sync](tools/fastmail-sync/README.md) locally with
-`FASTMAIL_API_TOKEN` supplied by your secret manager. From the repository
-root, review the counts and full diff before applying.
-
-```sh
-mise run status
-mise run diff
-mise run apply
-```
+Update affected Sieve paths in the same change. For a new parent, save
+its assigned ID before adding children. Run the [combined commands](#reviewing-and-applying-changes)
+and commit the resulting configuration, including new IDs.
 
 **Removing a label from the file proposes deletion and can delete mail.**
 Apply stops before writing unless you authorize each deletion by ID.
 See [deletion and concurrency](tools/fastmail-sync/README.md#deletion-and-concurrency).
-
-Apply writes assigned IDs back to the file. For a new parent, save its ID
-before adding children. Update any affected Sieve paths, run the local checks
-and commit the resulting configuration. These commands manage labels only.

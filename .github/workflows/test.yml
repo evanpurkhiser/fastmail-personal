@@ -20,6 +20,8 @@ jobs:
         run: python tools/test_render_sieve.py
       - name: Parse both Fastmail custom sections
         run: uv run --script tools/format_sieve.py --check-render
+      - name: Check coordinated mailbox and Sieve changes offline
+        run: uv run --locked --project tools/fastmail-sync pytest tools/test_combined_sync.py
       - run: uv run pytest
         working-directory: tools/fastmail-sync
       - run: uv run mypy src tests
