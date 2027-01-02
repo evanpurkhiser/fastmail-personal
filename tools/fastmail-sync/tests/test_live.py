@@ -52,6 +52,9 @@ class IsolatedAPI:
     api: FastmailAPI
     ids: set[str] = field(default_factory=set)
 
+    def check_batch_size(self, count: int) -> None:
+        self.api.check_batch_size(count)
+
     def get(self) -> Snapshot:
         snapshot = self.api.get()
         return replace(

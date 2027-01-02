@@ -161,15 +161,7 @@ class FastmailAPI:
             mailboxes=rows,
         )
 
-    def apply(self, plan: Plan) -> ApplyResult:
-        if not plan.has_writes:
-            return ApplyResult()
-
-        if plan.account_id != self.client.account_id:
-            raise SyncError(ErrorCode.CONFLICT, "Plan belongs to another account.")
-
-        count = len(plan.creates) + len(plan.updates) + len(plan.deletes)
-
+    def check_batch_size(self, count: int) -> None:
         limit = (
             self.client.max_objects_in_set
             if isinstance(self.client, SessionClient)
@@ -179,6 +171,14 @@ class FastmailAPI:
         if count > limit:
             raise SyncError(ErrorCode.CONFIG, "Plan exceeds the server's batch limit.")
 
+    def apply(self, plan: Plan) -> ApplyResult:
+        if not plan.has_writes:
+            return ApplyResult()
+
+        if plan.account_id != self.client.account_id:
+            raise SyncError(ErrorCode.CONFLICT, "Plan belongs to another account.")
+
+        self.check_batch_size(len(plan.creates) + len(plan.updates) + len(plan.deletes))
         response = self._request(
             MailboxSet(
                 if_in_state=plan.state,

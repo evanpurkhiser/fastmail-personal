@@ -111,6 +111,9 @@ class Sync:
                 ErrorCode.CONFLICT, "Local configuration changed before apply."
             )
 
+        self.mailboxes.check_batch_size(len(labels.creates) + len(labels.updates))
+        self.mailboxes.check_batch_size(len(labels.deletes))
+
         current = self.mailboxes.get()
         if current.account_id != labels.account_id or current.state != labels.state:
             raise SyncError(
@@ -144,5 +147,7 @@ class Sync:
         publish(self.sieve, bound)
 
         if remaining.deletes:
-            final = apply_batch(self.mailboxes, batch.config, remaining)
-            verify(self.mailboxes, final, allow_empty=not labels.after)
+            batch = apply_batch(self.mailboxes, batch.config, remaining)
+
+        if remaining.deletes or bound.target != bound.live:
+            verify(self.mailboxes, batch, allow_empty=not labels.after)

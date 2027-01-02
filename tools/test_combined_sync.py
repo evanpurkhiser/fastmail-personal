@@ -42,6 +42,7 @@ class Server:
         self.validated = []
         self.writes = []
         self.state = 1
+        self.limit = 100
         self.valid = True
         self.ignore_sieve = False
 
@@ -119,7 +120,9 @@ def server(tmp_path, monkeypatch):
         "get_session",
         lambda credentials: {
             "primaryAccounts": {jmap.MAIL: "account"},
-            "capabilities": {"urn:ietf:params:jmap:core": {"maxObjectsInSet": 100}},
+            "capabilities": {
+                "urn:ietf:params:jmap:core": {"maxObjectsInSet": server.limit}
+            },
             "apiUrl": "https://example.invalid",
         },
     )
@@ -338,3 +341,60 @@ def test_inactive_markers_block_apply(server, wrapper):
     server.script["sieveAtEnd"] = wrapper % managed_block("keep;")
     assert cli.main(["apply"]) == 1
     assert not server.writes
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        'set "dest" "INBOX.Old"; fileinto "${dest}";',
+        'set "id" "old"; fileinto :mailboxid "${id}" "INBOX.Previous";',
+        'implicit_keep_target "INBOX.${name}";',
+        'snooze :mailbox "${dest}" "12:00:00";',
+    ],
+)
+def test_dynamic_destination_blocks_deletion(
+    server: Server, action: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server.rows.append(mailbox("old", "Old"))
+    server.script["sieveForRules"] = action
+
+    assert cli.main(["apply", "--delete", "old"]) == 1
+    assert "dynamic Sieve destination" in capsys.readouterr().err
+    assert not server.writes
+
+
+def test_mailbox_disappears_during_publication(
+    server: Server, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    server.rows.append(mailbox("known", "New"))
+    original = blocks.set_blocks
+
+    def publish(credentials: dict[str, str], script: blocks.RemoteScript) -> None:
+        original(credentials, script)
+        server.rows.clear()
+        server.state += 1
+
+    monkeypatch.setattr(blocks, "set_blocks", publish)
+    client = sync.Sync.connect(tmp_path)
+    with pytest.raises(SyncError, match="Unknown mailbox ID"):
+        client.apply(client.plan())
+    assert server.writes == ["rules"]
+
+
+def test_oversized_deletion_stops_before_any_write(
+    server: Server, tmp_path: Path
+) -> None:
+    server.limit = 1
+    server.rows = [mailbox("a", "Old"), mailbox("b", "Older")]
+    client = sync.Sync.connect(tmp_path)
+    with pytest.raises(SyncError, match="batch limit"):
+        client.apply(client.plan(), delete_ids=frozenset({"a", "b"}))
+    assert not server.writes
+    assert load(tmp_path / "mailboxes.toml").specs[0].id is None
+
+
+def test_batch_limit_applies_to_each_write(server: Server) -> None:
+    server.limit = 1
+    server.rows = [mailbox("a", "Old")]
+    assert cli.main(["apply", "--delete", "a"]) == 0
+    assert server.writes == ["create", "rules", "delete"]

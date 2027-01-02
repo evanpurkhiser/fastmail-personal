@@ -24,6 +24,9 @@ class FakeAPI:
     next_state: Snapshot
     writes: int = 0
 
+    def check_batch_size(self, count: int) -> None:
+        assert count <= 100
+
     def get(self) -> Snapshot:
         return self.state
 

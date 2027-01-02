@@ -86,11 +86,17 @@ def check_destinations(text: str, removed: dict[str, str]) -> None:
         key = options.get("mailboxid")
         path = options.get("mailbox") or command.arguments.get("mailbox")
 
-        reference = removed.get(literal(key)) if key else None
-        if reference is None and path:
-            name = literal(path)
-            if name in removed.values():
-                reference = name
+        mailbox_id = literal(key) if key else ""
+        name = literal(path) if path else ""
+        if "${" in mailbox_id or "${" in name:
+            raise SyncError(
+                ErrorCode.CONFIG,
+                "Cannot check a dynamic Sieve destination before deleting labels.",
+            )
+
+        reference = removed.get(mailbox_id)
+        if reference is None and name in removed.values():
+            reference = name
 
         if reference:
             raise SyncError(ErrorCode.CONFIG, f"Sieve still references {reference}.")
