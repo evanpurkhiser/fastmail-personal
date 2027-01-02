@@ -1,23 +1,16 @@
-# Venture X virtual card creation alerts
-if allof(
-  string :is "${service}" "capitalone",
-  header :contains "Subject" [
+# Let one-time codes match before a Venture X transaction stops rule processing.
+if string :is "${capitalOneCard}" "Venture X" {
+  if header :contains "Subject" [
     "Hi there, your account has a new virtual card",
     "Authorized virtual card creation activity"
-  ],
-  not body :text :contains "Savor Credit Card"
-) {
-  addflag "\\Seen";
-  fileinto "INBOX.01 Finance.Credit Card.Venture X.Virtual Cards";
-}
+  ] {
+    addflag "\\Seen";
+    fileinto "INBOX.01 Finance.Credit Card.Venture X.Virtual Cards";
+  }
 
-# Capital One transaction alerts
-if allof(
-  string :is "${service}" "capitalone",
-  header :contains "Subject" "A new transaction was charged to your account",
-  not body :text :contains "Savor Credit Card"
-) {
-  addflag "\\Seen";
-  fileinto "INBOX.01 Finance.Credit Card.Venture X.Transactions";
-  stop;
+  if header :contains "Subject" "A new transaction was charged to your account" {
+    addflag "\\Seen";
+    fileinto "INBOX.01 Finance.Credit Card.Venture X.Transactions";
+    stop;
+  }
 }
