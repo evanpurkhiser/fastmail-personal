@@ -15,6 +15,17 @@ if allof(
 ) {
   addflag "\\Seen";
   fileinto "INBOX.02 Receipts.DoorDash";
+  fileinto "INBOX.04 Orders.Food";
+}
+
+# Uber Eats order receipts
+if allof(
+  string :is "${service}" "uber",
+  header :matches "Subject" "* order with Uber Eats"
+) {
+  addflag "\\Seen";
+  fileinto "INBOX.02 Receipts";
+  fileinto "INBOX.04 Orders.Food";
 }
 
 # Clover receipts

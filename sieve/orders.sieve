@@ -1,3 +1,14 @@
+# DoorDash delivery and pickup notices
+if allof(
+  string :is "${service}" "doordash",
+  header :matches "Subject" [
+    "Details of your no-contact delivery from *",
+    "Your * pickup order is ready!"
+  ]
+) {
+  fileinto :copy "INBOX.04 Orders.Food";
+}
+
 # Amazon shipping and delivery
 if allof(
   string :is "${service}" "amazon",
