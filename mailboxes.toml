@@ -129,6 +129,11 @@ name = "Car Rentals"
 id = "PE1Z"
 parentId = "P3LF"
 
+# 03 Reservations/Fitness
+[[mailboxes]]
+name = "Fitness"
+parentId = "P3LF"
+
 # 03 Reservations/Flights
 [[mailboxes]]
 name = "Flights"

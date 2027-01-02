@@ -19,7 +19,7 @@ before running `mise run apply`.
 | --- | --- |
 | 01 Finance | [Banking](sieve/finance/banking.sieve), [completed transfers](sieve/finance/completed.sieve), [Venture alerts](sieve/finance/venture-alerts.sieve), [Capital One](sieve/finance/capital-one.sieve), [investments](sieve/finance/investments.sieve), [credit reports](sieve/finance/credit-reports.sieve) |
 | 02 Receipts | [Purchases](sieve/receipts/purchases.sieve), [ride share](sieve/receipts/ride-share.sieve) |
-| 03 Reservations | [Flights](sieve/flights.sieve), [restaurants, hotels and car rentals](sieve/reservations.sieve) |
+| 03 Reservations | [Flights](sieve/flights.sieve), [restaurants, hotels, car rentals and fitness classes](sieve/reservations.sieve) |
 | 04 Orders | [Confirmations, shipping and delivery](sieve/orders.sieve) |
 | 05 Notifications | [GitHub Actions](sieve/notifications.sieve), [one-time codes](sieve/codes.sieve), [Apple alerts](sieve/apple-alerts.sieve) |
 | Account security | [Routine sign-in notices](sieve/security.sieve) |

@@ -42,3 +42,16 @@ if anyof(
 ) {
   fileinto :copy "INBOX.03 Reservations.Restaurants";
 }
+
+# Solidcore class reservations
+if allof(
+  address :is "From" "Business847299@mindbodyonline.com",
+  string :is "${service}" "mindbody"
+) {
+  if header :contains "Subject" "you’re CONFIRMED." {
+    addflag "\\Seen";
+    fileinto "INBOX.03 Reservations.Fitness";
+  } elsif header :matches "Subject" "Don’t forget! You’ve got *" {
+    fileinto :copy "INBOX.03 Reservations.Fitness";
+  }
+}
