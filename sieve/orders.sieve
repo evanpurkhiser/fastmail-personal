@@ -27,3 +27,32 @@ if string :is "${service}" "amazon" {
     fileinto "INBOX.04 Orders.Returns";
   }
 }
+
+# The RealReal order confirmations
+if allof(
+  string :is "${service}" "therealreal.store",
+  header :matches "Subject" "*, we got your order"
+) {
+  fileinto :copy "INBOX.04 Orders.Confirmation";
+}
+
+# The RealReal shipments
+if allof(
+  string :is "${service}" "therealreal.store",
+  header :is "Subject" [
+    "Your The RealReal order has shipped",
+    "Part of your The RealReal order has shipped"
+  ]
+) {
+  fileinto :copy "INBOX.04 Orders.Shipping";
+}
+
+# The RealReal returns
+if string :is "${service}" "therealreal.store" {
+  if header :matches "Subject" "RMA from The RealReal for Order *" {
+    fileinto :copy "INBOX.04 Orders.Returns";
+  } elsif header :matches "Subject" "Your RMA has been processed for order *" {
+    addflag "\\Seen";
+    fileinto "INBOX.04 Orders.Returns";
+  }
+}

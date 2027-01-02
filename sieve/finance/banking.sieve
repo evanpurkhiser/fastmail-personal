@@ -44,3 +44,12 @@ if allof(
   addflag "\\Seen";
   fileinto "INBOX.01 Finance.Banking";
 }
+
+# The RealReal commission statements
+if allof(
+  string :is "${service}" "therealreal.store",
+  header :matches "Subject" "*, your monthly commission statement"
+) {
+  addflag "\\Seen";
+  fileinto "INBOX.01 Finance.Banking";
+}
