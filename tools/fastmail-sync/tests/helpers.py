@@ -10,6 +10,7 @@ def mailbox(
     total_emails: int = 0,
     may_delete: bool = True,
     may_rename: bool = True,
+    may_create_child: bool = True,
 ) -> RemoteMailbox:
     return RemoteMailbox(
         id=mailbox_id,
@@ -20,6 +21,7 @@ def mailbox(
         total_emails=total_emails,
         may_delete=may_delete,
         may_rename=may_rename,
+        may_create_child=may_create_child,
     )
 
 

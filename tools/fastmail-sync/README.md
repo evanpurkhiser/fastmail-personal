@@ -1,8 +1,8 @@
 ## Fastmail mailbox sync
 
-Manage custom mailbox names and optional ordering from TOML. Mailbox IDs
-identify existing labels; entries without IDs create top-level labels. Existing
-mailboxes retain their parent, subscriptions, and other settings.
+Manage custom Fastmail labels locally from `mailboxes.toml`. Keep an existing
+label's ID when changing its name, parent or sort order. Omit the ID to
+create a label.
 
 ```toml
 [[mailboxes]]
@@ -11,11 +11,15 @@ sortOrder = 10
 id = "server-assigned-id"
 
 [[mailboxes]]
-name = "Newsletters"
+name = "Coffee"
+parentId = "server-assigned-id"
 ```
 
-An existing label can specify `parentId` to check its parent during planning.
-Export includes this field for nested labels. A mismatch stops the plan.
+This creates Coffee under Receipts. Set `parentId` to an existing parent ID
+to move a label. Omitting it puts the label at the top level. To add a new
+parent and children, apply the parent first and use its assigned ID in the
+next plan. The planner checks the final hierarchy for missing parents,
+cycles and duplicate sibling names.
 
 Omitting `sortOrder` leaves ordering unmanaged. An explicit `sortOrder = 0` resets
 ordering to the server's zero value. File order is preserved and does not control
@@ -29,49 +33,53 @@ into stdin. Tokens are never accepted as command-line arguments.
 
 ### Commands
 
-Run from this directory with Python 3.14 and uv:
+From the repository root, use `mise run status` for a summary and
+`mise run diff` for the read-only plan. After review, `mise run apply`
+applies the changes and records IDs locally.
+
+The corresponding commands from this directory are
 
 ```sh
 uv sync --locked
-uv run mailbox-sync export > ../../mailboxes.toml
+uv run mailbox-sync status --file ../../mailboxes.toml
 uv run mailbox-sync plan --file ../../mailboxes.toml
 uv run mailbox-sync apply --write --file ../../mailboxes.toml
 ```
 
-Export creates canonical TOML for custom mailboxes. The plan compares the managed
-properties of current and desired state through the same serializer, producing a
-unified diff. The apply command sends structured JMAP changes, then fetches current
-state again to verify convergence. Plan never mutates the server or the file.
+Run `uv run mailbox-sync export` to print the current custom labels as TOML.
+Compare this with the file before the first apply. The plan shows a unified
+diff. Apply sends a single JMAP batch and fetches the resulting state to
+check that it matches the configuration.
 
 `--write` inserts assigned IDs into the original TOML while preserving comments,
 formatting, and entry order. New or adopted mailboxes require this option. Writes
 are atomic and reject concurrent file edits. Successful creation IDs are written
 even when other operations in the batch fail. A rerun can adopt an ID-less entry
-only when its name and managed properties match one unclaimed top-level mailbox.
+only when its parent, name and managed properties match one unclaimed mailbox.
 Uncertain matches fail for manual review. This recovery cannot distinguish an
 unrelated, identically configured mailbox from a prior successful creation.
 
 ### Deletion and concurrency
 
-The file is authoritative for custom mailboxes in the token's primary mail
-account. Removing an entry deletes its mailbox. System mailboxes (those with a
-JMAP role) are protected and excluded from export and deletion. Start with export
-so existing custom mailboxes are represented before applying.
+A custom label missing from the file appears as a proposed deletion. The plan
+lists its ID and message count. **Deleting a label also deletes any message
+left without another mailbox.** A message may appear in several label counts.
+System mailboxes with a JMAP role are protected.
 
-Deleting a mailbox removes that label from its messages. Messages with no remaining
-mailbox are deleted. Plans show message membership counts for each deletion;
-these are not counts of unique messages that will be deleted. To deliberately
-remove every custom mailbox, use `mailboxes = []` and `--allow-empty`.
+For each deletion you approve, pass `--delete ID` to apply. For example,
+after reviewing a plan that removes only labels A and B, run
 
-JMAP `ifInState` rejects stale plans. Batches can partially succeed; the tool reports
-each failed operation and does not automatically retry. Plans exceeding the
-server's single-batch limit are rejected. Keep one deployment running at a time.
-The CLI detects file changes but is not a distributed lock.
+```sh
+mise run apply -- --delete A --delete B
+```
 
-Pushes to `main` run a serialized GitHub Actions deployment. The workflow posts the
-planned diff as a commit comment, applies it with `--write`, and commits newly
-assigned mailbox IDs back to `main`. Configure `FASTMAIL_API_TOKEN` as a repository
-Actions secret. Pull requests run validation without access to the token.
+The approved IDs must match the entire deletion set. A mismatch stops the
+whole apply before any file or server changes. An empty configuration also
+requires `mailboxes = []` and `--allow-empty`.
+
+Run one apply at a time. JMAP `ifInState` rejects stale plans. Batches can
+partially succeed. The tool reports each failure and leaves retries to the
+operator. Plans larger than the server's single-batch limit are rejected.
 
 ### Development
 

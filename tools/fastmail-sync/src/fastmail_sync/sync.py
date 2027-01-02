@@ -19,6 +19,7 @@ def synchronize(
     *,
     write: bool = False,
     allow_empty: bool = False,
+    delete_ids: frozenset[str] = frozenset(),
     on_plan: Callable[[Plan], None] | None = None,
 ) -> SyncResult:
     """Apply one state-guarded batch and verify the managed fields converge.
@@ -32,6 +33,13 @@ def synchronize(
 
     if on_plan:
         on_plan(changes)
+
+    if delete_ids != {mailbox.id for mailbox in changes.deletes}:
+        raise SyncError(
+            ErrorCode.CONFIG,
+            "Deletion approvals must match the plan. Review it and pass "
+            "--delete ID for each label to remove.",
+        )
 
     if (changes.creates or changes.bindings) and not write:
         raise SyncError(ErrorCode.CONFIG, "New or adopted mailboxes require --write.")

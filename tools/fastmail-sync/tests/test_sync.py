@@ -144,3 +144,60 @@ def test_create_recovers_after_concurrent_edit_blocks_writeback(tmp_path: Path) 
     assert result.config.specs[0].id == "one"
     assert path.read_text().startswith("# Concurrent edit\n")
     assert api.writes == 1
+
+
+@pytest.mark.parametrize("approved", [(), ("one",), ("one", "two", "extra")])
+def test_deletion_approvals_must_match_before_any_writes(
+    tmp_path: Path, approved: tuple[str, ...]
+) -> None:
+    path = tmp_path / "mailboxes.toml"
+    original = serialize((MailboxSpec("Adopt"), MailboxSpec("New")))
+    path.write_text(original)
+    state = snapshot(mailbox(), mailbox("two", "Card"), mailbox("third", "Adopt"))
+    api = FakeAPI(state, ApplyResult(), state)
+    with pytest.raises(SyncError, match="--delete"):
+        synchronize(api, load(path), write=True, delete_ids=frozenset(approved))
+    assert api.writes == 0
+    assert path.read_text() == original
+
+
+def test_allow_empty_still_requires_each_id(tmp_path: Path) -> None:
+    path = tmp_path / "mailboxes.toml"
+    path.write_text("mailboxes = []\n")
+    ids = frozenset({"one", "two"})
+    api = FakeAPI(
+        snapshot(mailbox(), mailbox("two", "Card")),
+        ApplyResult(deleted=ids),
+        snapshot(),
+    )
+    with pytest.raises(SyncError, match="--delete"):
+        synchronize(api, load(path), allow_empty=True)
+    assert api.writes == 0
+    synchronize(api, load(path), allow_empty=True, delete_ids=ids)
+    assert api.writes == 1
+
+
+def test_nested_writeback_and_move_converge(tmp_path: Path) -> None:
+    path = tmp_path / "mailboxes.toml"
+    path.write_text(
+        serialize(
+            (
+                MailboxSpec("New", parent_id="one"),
+                MailboxSpec("Card", id="card", parent_id="one"),
+                MailboxSpec("Receipts", id="one"),
+            )
+        )
+    )
+    api = FakeAPI(
+        snapshot(mailbox(), mailbox("card", "Card")),
+        ApplyResult((Binding(0, "new"),), updated=frozenset({"card"})),
+        snapshot(
+            mailbox(),
+            mailbox("card", "Card", parent_id="one"),
+            mailbox("new", "New", parent_id="one"),
+        ),
+    )
+    synchronize(api, load(path), write=True)
+    assert load(path).specs[0] == MailboxSpec("New", id="new", parent_id="one")
+    synchronize(api, load(path))
+    assert api.writes == 1

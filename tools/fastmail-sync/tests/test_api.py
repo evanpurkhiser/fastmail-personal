@@ -1,10 +1,11 @@
+import json
 from typing import cast
 from unittest.mock import Mock
 
 import pytest
 from helpers import mailbox, snapshot
 from jmapc import Client, Mailbox
-from jmapc.api import decode_method_responses
+from jmapc.api import APIRequest, decode_method_responses
 from jmapc.errors import Error
 from jmapc.methods import MailboxGetResponse, MailboxSetResponse
 
@@ -59,7 +60,11 @@ def test_get_projects_standard_mailbox_fields() -> None:
         state="state1",
         data=[
             WireMailbox(
-                id="one", name="Receipts", sort_order=0, total_emails=0, my_rights={}
+                id="one",
+                name="Receipts",
+                sort_order=0,
+                total_emails=0,
+                my_rights={"mayCreateChild": True},
             )
         ],
     )
@@ -71,6 +76,7 @@ def test_get_projects_standard_mailbox_fields() -> None:
     assert result.mailboxes[0].name == "Receipts"
     assert result.mailboxes[0].sort_order == 0
     assert not result.mailboxes[0].may_delete
+    assert result.mailboxes[0].may_create_child
     client.request.assert_called_once()
     assert set(client.request.call_args.args[0].properties) == {
         "id",
@@ -213,3 +219,38 @@ def test_mixed_update_and_delete_results() -> None:
         ("update", "two", "forbidden"),
         ("delete", "four", "forbidden"),
     }
+
+
+def test_wire_request_preserves_create_move_and_explicit_root() -> None:
+    client = client_mock()
+    client.request.return_value = MailboxSetResponse.from_dict(
+        {
+            "accountId": "account",
+            "oldState": "state1",
+            "newState": "state2",
+            "created": {"new3": {"id": "created"}},
+            "updated": {"two": None, "three": None},
+            "destroyed": None,
+        }
+    )
+    state = snapshot(
+        mailbox(), mailbox("two", "Card", parent_id="one"), mailbox("three", "Bank")
+    )
+    changes = plan(
+        state,
+        (
+            MailboxSpec("Receipts", id="one"),
+            MailboxSpec("Card", id="two"),
+            MailboxSpec("Bank", id="three", parent_id="one"),
+            MailboxSpec("New", parent_id="one"),
+        ),
+    )
+    FastmailAPI(cast(Client, client)).apply(changes)
+    request = APIRequest.from_calls("account", client.request.call_args.args[0])
+    payload = json.loads(request.to_json())["methodCalls"][0][1]
+    assert payload["create"]["new3"]["parentId"] == "one"
+    assert payload["update"] == {
+        "two": {"parentId": None},
+        "three": {"parentId": "one"},
+    }
+    assert payload["ifInState"] == "state1"

@@ -45,8 +45,8 @@ def test_nested_deletion_is_child_first() -> None:
 def test_retained_child_prevents_parent_deletion() -> None:
     state = snapshot(mailbox(), mailbox("child", "Child", parent_id="one"))
 
-    with pytest.raises(SyncError, match="parent of retained"):
-        plan(state, (MailboxSpec("Child", id="child"),))
+    with pytest.raises(SyncError, match="removed parent"):
+        plan(state, (MailboxSpec("Child", id="child", parent_id="one"),))
 
 
 def test_deletion_warning_counts_memberships_not_unique_messages() -> None:
@@ -70,7 +70,11 @@ def test_adoption_refuses_mismatched_sort_order() -> None:
 def test_same_name_in_different_parents_is_unambiguous_by_id() -> None:
     state = snapshot(mailbox(), mailbox("child", "Receipts", parent_id="one"))
     changes = plan(
-        state, (MailboxSpec("Receipts", id="one"), MailboxSpec("Receipts", id="child"))
+        state,
+        (
+            MailboxSpec("Receipts", id="one"),
+            MailboxSpec("Receipts", id="child", parent_id="one"),
+        ),
     )
     assert not changes.has_writes
 
@@ -117,7 +121,7 @@ def test_system_name_in_different_parent_is_allowed() -> None:
         mailbox("inbox", "Inbox", role="inbox"),
         mailbox("child", "Receipts", parent_id="inbox"),
     )
-    changes = plan(state, (MailboxSpec("Inbox", id="child"),))
+    changes = plan(state, (MailboxSpec("Inbox", id="child", parent_id="inbox"),))
     assert changes.updates[0].fields == {"name": "Inbox"}
 
 
@@ -129,5 +133,80 @@ def test_nested_export_roundtrips_and_detects_parent_drift() -> None:
     assert next(s.parent_id for s in specs if s.id == "card") == "one"
     assert not plan(state, specs).has_writes
 
-    with pytest.raises(SyncError, match="Parent changed"):
-        plan(snapshot(mailbox(), mailbox("card", "Card")), specs)
+    changes = plan(snapshot(mailbox(), mailbox("card", "Card")), specs)
+    assert changes.updates[0].fields == {"parentId": "one"}
+    assert '+parentId = "one"' in diff(changes)
+
+
+def test_nested_creation_and_recovery_use_parent_and_name() -> None:
+    parent = MailboxSpec("Receipts", id="one")
+    other = MailboxSpec("Card", id="two")
+    specs = (MailboxSpec("Card", parent_id="one"), other, parent)
+    existing = (mailbox(), mailbox("two", "Card"))
+    changes = plan(snapshot(*existing), specs)
+    assert changes.creates[0].spec == specs[0]
+
+    recovered = plan(
+        snapshot(*existing, mailbox("card", "Card", parent_id="one")), specs
+    )
+    assert recovered.bindings == (Binding(0, "card"),)
+    assert not recovered.has_writes
+
+
+def test_move_out_of_removed_parent_keeps_child_id() -> None:
+    state = snapshot(mailbox(), mailbox("child", "Card", parent_id="one"))
+    changes = plan(state, (MailboxSpec("Card", id="child"),))
+    assert changes.updates[0].id == "child"
+    assert changes.updates[0].fields == {"parentId": None}
+    assert [m.id for m in changes.deletes] == ["one"]
+    assert '-parentId = "one"' in diff(changes)
+
+
+def test_new_parent_must_exist_and_survive_the_plan() -> None:
+    for state in (snapshot(), snapshot(mailbox())):
+        with pytest.raises(SyncError, match="Unknown or removed parent"):
+            plan(state, (MailboxSpec("Card", parent_id="one"),))
+
+
+@pytest.mark.parametrize("parent", ["one", "child"])
+def test_reject_hierarchy_cycles(parent: str) -> None:
+    state = snapshot(mailbox(), mailbox("child", "Card", parent_id="one"))
+    specs = (
+        MailboxSpec("Receipts", id="one", parent_id=parent),
+        MailboxSpec("Card", id="child", parent_id="one"),
+    )
+    with pytest.raises(SyncError, match="Cycle"):
+        plan(state, specs)
+
+
+def test_move_cannot_duplicate_a_sibling() -> None:
+    state = snapshot(
+        mailbox(), mailbox("card", "Card", parent_id="one"), mailbox("two", "Card")
+    )
+    with pytest.raises(SyncError, match="Duplicate sibling"):
+        plan(
+            state,
+            (
+                MailboxSpec("Receipts", id="one"),
+                MailboxSpec("Card", id="card"),
+                MailboxSpec("Card", id="two"),
+            ),
+        )
+
+
+def test_check_rights_only_for_new_or_moved_children() -> None:
+    locked = mailbox(may_create_child=False)
+    parent = MailboxSpec("Receipts", id="one")
+    child = MailboxSpec("Card", id="child", parent_id="one")
+    current = mailbox("child", "Card", parent_id="one")
+    assert not plan(snapshot(locked, current), (parent, child)).has_writes
+
+    with pytest.raises(SyncError, match="Cannot add a child"):
+        plan(snapshot(locked), (parent, MailboxSpec("Card", parent_id="one")))
+    with pytest.raises(SyncError, match="Cannot add a child"):
+        plan(snapshot(locked, mailbox("child", "Card")), (parent, child))
+    with pytest.raises(SyncError, match="Cannot rename or move"):
+        plan(
+            snapshot(mailbox(), mailbox("child", "Card", may_rename=False)),
+            (parent, child),
+        )

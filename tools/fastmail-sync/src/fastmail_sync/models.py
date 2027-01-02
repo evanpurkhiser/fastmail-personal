@@ -20,7 +20,7 @@ class SyncError(Exception):
 class MailboxSpec:
     """Desired fields; omitted sort order stays unmanaged on existing mailboxes.
 
-    An absent ID requests creation or recovery of a matching top-level mailbox.
+    An absent ID requests creation or recovery of a matching sibling.
     """
 
     name: str
@@ -39,6 +39,7 @@ class RemoteMailbox:
     total_emails: int = 0
     may_delete: bool = False
     may_rename: bool = False
+    may_create_child: bool = False
 
     @property
     def protected(self) -> bool:
@@ -71,6 +72,7 @@ class MailboxPatch(TypedDict, total=False):
 
     name: str
     sortOrder: int
+    parentId: str | None
 
 
 @dataclass(frozen=True, slots=True)

@@ -125,7 +125,9 @@ def test_live_create_export_rename_sort_writeback_and_delete(
         assert load(path).specs[0].id == spec.id
 
         path.write_text("mailboxes = []\n")
-        deleted = synchronize(isolated, load(path), allow_empty=True)
+        deleted = synchronize(
+            isolated, load(path), allow_empty=True, delete_ids=frozenset({spec.id})
+        )
         assert deleted.result.deleted == frozenset({spec.id})
         assert not isolated.get().mailboxes
     finally:

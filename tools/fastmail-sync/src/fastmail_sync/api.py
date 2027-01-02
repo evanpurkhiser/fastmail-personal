@@ -70,6 +70,7 @@ def _remote_mailbox(mailbox: Mailbox) -> RemoteMailbox:
         total_emails=mailbox.total_emails,
         may_delete=mailbox.my_rights.get("mayDelete", False),
         may_rename=mailbox.my_rights.get("mayRename", False),
+        may_create_child=mailbox.my_rights.get("mayCreateChild", False),
     )
 
 
@@ -138,6 +139,7 @@ class FastmailAPI:
                 create={
                     f"new{c.index}": Mailbox(
                         name=c.spec.name,
+                        parent_id=c.spec.parent_id,
                         sort_order=c.spec.sort_order,
                         is_subscribed=True,
                     )

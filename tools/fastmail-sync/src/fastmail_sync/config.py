@@ -54,10 +54,8 @@ def _spec(row: dict[str, object]) -> MailboxSpec:
 
     parent_id = _optional_string(row.get("parentId"), "parentId")
 
-    if parent_id and (not mailbox_id or not IDENTIFIER.fullmatch(parent_id)):
-        raise SyncError(
-            ErrorCode.CONFIG, "A parent requires valid mailbox and parent IDs."
-        )
+    if parent_id and not IDENTIFIER.fullmatch(parent_id):
+        raise SyncError(ErrorCode.CONFIG, "Invalid parent ID.")
 
     assert order is None or isinstance(order, int)
     return MailboxSpec(

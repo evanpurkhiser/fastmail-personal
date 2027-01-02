@@ -1,5 +1,6 @@
 from dataclasses import dataclass, replace
 from difflib import unified_diff
+from graphlib import CycleError, TopologicalSorter
 
 from .config import serialize
 from .models import (
@@ -21,7 +22,7 @@ def project(remote: RemoteMailbox, template: MailboxSpec) -> MailboxSpec:
         name=remote.name,
         sort_order=remote.sort_order if template.sort_order is not None else None,
         id=remote.id,
-        parent_id=template.parent_id,
+        parent_id=remote.parent_id,
     )
 
 
@@ -47,6 +48,9 @@ def _changes(remote: RemoteMailbox, desired: MailboxSpec) -> MailboxPatch:
     if desired.sort_order is not None and remote.sort_order != desired.sort_order:
         fields["sortOrder"] = desired.sort_order
 
+    if remote.parent_id != desired.parent_id:
+        fields["parentId"] = desired.parent_id
+
     return fields
 
 
@@ -54,7 +58,9 @@ def _adopt(
     spec: MailboxSpec, snapshot: Snapshot, reserved: set[str]
 ) -> RemoteMailbox | None:
     matches = [
-        m for m in snapshot.mailboxes if m.parent_id is None and m.name == spec.name
+        m
+        for m in snapshot.mailboxes
+        if m.parent_id == spec.parent_id and m.name == spec.name
     ]
 
     if not matches:
@@ -119,10 +125,7 @@ def _resolve(
                 ErrorCode.CONFIG, f"System mailbox is protected: {remote.name}"
             )
 
-        if spec.parent_id and (not remote or remote.parent_id != spec.parent_id):
-            raise SyncError(ErrorCode.CONFLICT, f"Parent changed for {spec.name}")
-
-        destination = (remote.parent_id if remote else None, spec.name)
+        destination = (spec.parent_id, spec.name)
 
         if destination in destinations:
             raise SyncError(ErrorCode.CONFIG, f"Duplicate sibling name: {spec.name}")
@@ -133,12 +136,53 @@ def _resolve(
         if remote:
             reserved.add(remote.id)
 
-            if "name" in fields and not remote.may_rename:
-                raise SyncError(ErrorCode.API, f"Cannot rename mailbox: {remote.name}")
+            if ("name" in fields or "parentId" in fields) and not remote.may_rename:
+                raise SyncError(
+                    ErrorCode.API, f"Cannot rename or move mailbox: {remote.name}"
+                )
 
         resolved.append(Resolved(index, spec, remote, fields))
 
     return tuple(resolved)
+
+
+def _validate_hierarchy(snapshot: Snapshot, resolved: tuple[Resolved, ...]) -> None:
+    """Check final parent relationships independently of TOML order."""
+    by_id = {m.id: m for m in snapshot.mailboxes}
+    parents = {m.id: m.parent_id for m in snapshot.mailboxes if m.protected}
+    parents.update({r.remote.id: r.spec.parent_id for r in resolved if r.remote})
+
+    for row in resolved:
+        parent = row.spec.parent_id
+        if parent is None:
+            continue
+
+        if parent not in parents:
+            raise SyncError(
+                ErrorCode.CONFIG,
+                f"Unknown or removed parent for {row.spec.name}: {parent}",
+            )
+
+        moving = row.remote is None or "parentId" in row.fields
+        if moving and not by_id[parent].may_create_child:
+            raise SyncError(
+                ErrorCode.API, f"Cannot add a child to {by_id[parent].name}"
+            )
+
+    graph = TopologicalSorter[str]()
+    for mailbox_id, parent in parents.items():
+        if parent is None:
+            continue
+        if parent not in parents:
+            raise SyncError(
+                ErrorCode.CONFLICT, "Cannot remove a system mailbox's parent."
+            )
+        graph.add(mailbox_id, parent)
+
+    try:
+        graph.prepare()
+    except CycleError as error:
+        raise SyncError(ErrorCode.CONFIG, "Cycle in mailbox hierarchy.") from error
 
 
 def _deletions(
@@ -152,18 +196,10 @@ def _deletions(
             key=lambda m: (-_depth(m, by_id), m.id),
         )
     )
-    deleted_ids = {m.id for m in deletes}
 
     for mailbox in deletes:
         if not mailbox.may_delete:
             raise SyncError(ErrorCode.API, f"Cannot delete mailbox: {mailbox.name}")
-
-    for mailbox in snapshot.mailboxes:
-        if mailbox.id not in deleted_ids and mailbox.parent_id in deleted_ids:
-            raise SyncError(
-                ErrorCode.CONFLICT,
-                f"Cannot remove parent of retained mailbox: {mailbox.name}",
-            )
 
     return deletes
 
@@ -175,9 +211,12 @@ def plan(
         raise SyncError(ErrorCode.CONFIG, "Empty config requires --allow-empty.")
 
     resolved = _resolve(snapshot, specs)
+    _validate_hierarchy(snapshot, resolved)
     deletes = _deletions(snapshot, resolved)
     before = tuple(project(r.remote, r.spec) for r in resolved if r.remote)
-    removed = tuple(MailboxSpec(m.name, id=m.id) for m in deletes)
+    removed = tuple(
+        MailboxSpec(m.name, id=m.id, parent_id=m.parent_id) for m in deletes
+    )
     after = tuple(
         replace(r.spec, id=r.remote.id) if r.remote else r.spec for r in resolved
     )
@@ -219,6 +258,7 @@ def deletion_warning(changes: Plan) -> str:
 
     lines = ["Deletion removes labels and deletes messages left in no mailbox:"]
     lines.extend(
-        f"  {m.name}: {m.total_emails} message memberships" for m in changes.deletes
+        f"  {m.name} (ID {m.id}): {m.total_emails} message memberships"
+        for m in changes.deletes
     )
     return "\n".join(lines) + "\n"

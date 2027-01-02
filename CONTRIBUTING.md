@@ -100,26 +100,24 @@ and word boundaries. The local parser checks syntax only.
 
 ## Changing labels
 
-Edit [mailboxes.toml](mailboxes.toml). Preserve existing IDs when renaming
-labels. A parent ID lets the [sync tool](tools/fastmail-sync/README.md)
-check the hierarchy before applying changes.
+Edit [mailboxes.toml](mailboxes.toml). Keep the label's ID when renaming or
+moving it. Set `parentId` to nest it under an existing label. Omitting
+`parentId` places it at the top level.
 
-Run the offline tests from the repository root.
-
-```sh
-cd tools/fastmail-sync
-uv sync --locked
-uv run pytest -m 'not live'
-```
-
-From the same directory, supply `FASTMAIL_API_TOKEN` through a secret
-manager and review the read-only plan.
+Run [mailbox sync](tools/fastmail-sync/README.md) locally with
+`FASTMAIL_API_TOKEN` supplied by your secret manager. From the repository
+root, review the counts and full diff before applying.
 
 ```sh
-uv run mailbox-sync plan --file ../../mailboxes.toml
+mise run status
+mise run diff
+mise run apply
 ```
 
-**Removing a custom label from the file requests deletion and may delete
-mail.** Review every deletion before running the manual
-[apply workflow](.github/workflows/apply.yml) on `main`. The workflow
-updates mailboxes and records assigned IDs. Sieve deployment is separate.
+**Removing a label from the file proposes deletion and can delete mail.**
+Apply stops before writing unless you authorize each deletion by ID.
+See [deletion and concurrency](tools/fastmail-sync/README.md#deletion-and-concurrency).
+
+Apply writes assigned IDs back to the file. For a new parent, save its ID
+before adding children. Update any affected Sieve paths, run the local checks
+and commit the resulting configuration. These commands manage labels only.

@@ -20,13 +20,14 @@ class Options:
     write: bool
     allow_empty: bool
     token_stdin: bool
+    delete_ids: frozenset[str]
 
 
 def arguments(argv: Sequence[str] | None = None) -> Options:
     parser = argparse.ArgumentParser(
-        description="Reconcile Fastmail mailboxes with TOML."
+        description="Reconcile Fastmail mailboxes with TOML.", allow_abbrev=False
     )
-    parser.add_argument("command", choices=["export", "plan", "apply"])
+    parser.add_argument("command", choices=["export", "status", "plan", "apply"])
     parser.add_argument("--file", type=Path, default=Path("mailboxes.toml"))
     parser.add_argument(
         "--write", action="store_true", help="Save newly assigned IDs during apply."
@@ -39,13 +40,28 @@ def arguments(argv: Sequence[str] | None = None) -> Options:
     parser.add_argument(
         "--token-stdin", action="store_true", help="Read the API token from stdin."
     )
+    parser.add_argument(
+        "--delete",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="Delete this label and mail left in no mailbox. Repeat per ID.",
+    )
     args = parser.parse_args(argv)
+
+    if args.delete and args.command != "apply":
+        parser.error("--delete is only valid with apply")
 
     if args.write and args.command != "apply":
         parser.error("--write is only valid with apply")
 
     return Options(
-        args.command, args.file, args.write, args.allow_empty, args.token_stdin
+        args.command,
+        args.file,
+        args.write,
+        args.allow_empty,
+        args.token_stdin,
+        frozenset(args.delete),
     )
 
 
@@ -83,8 +99,16 @@ def run(options: Options) -> int:
 
         assert config is not None
 
-        if options.command == "plan":
-            display(plan(api.get(), config.specs, allow_empty=options.allow_empty))
+        if options.command in {"status", "plan"}:
+            changes = plan(api.get(), config.specs, allow_empty=options.allow_empty)
+            if options.command == "status":
+                print(
+                    f"Create {len(changes.creates)}, update {len(changes.updates)}, "
+                    f"delete {len(changes.deletes)}, "
+                    f"recover {len(changes.bindings)} IDs."
+                )
+            else:
+                display(changes)
             return 0
 
         outcome = synchronize(
@@ -92,6 +116,7 @@ def run(options: Options) -> int:
             config,
             write=options.write,
             allow_empty=options.allow_empty,
+            delete_ids=options.delete_ids,
             on_plan=display,
         )
         print(
