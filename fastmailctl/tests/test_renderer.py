@@ -57,10 +57,11 @@ def test_delivery_order() -> None:
             "# Amazon shipping",
             "# Chase completed",
             'removeflag "\\\\Seen"',
-            "# Savor transaction",
+            'fileinto "INBOX.01 Finance.Credit Card.Savor.Transactions";',
             "# Blackbird",
             "# One-time",
-            "# Capital One transaction",
+            'fileinto "INBOX.01 Finance.Credit Card.Venture X.Virtual Cards";',
+            'fileinto "INBOX.01 Finance.Credit Card.Venture X.Transactions";',
         )
     ]
     assert offsets == sorted(offsets)
