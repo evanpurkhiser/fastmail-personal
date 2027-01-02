@@ -3,9 +3,9 @@
 ## Editing filters
 
 Write native Sieve in the relevant topic file. The `MIDDLE` and `BOTTOM`
-lists in [the renderer](tools/fastmail-sync/src/fastmail_sync/sieve/renderer.py) set file order. List each
-file once. Keep rules that use `stop` ahead of the matches they should
-suppress.
+lists in [the renderer](fastmailctl/src/fastmailctl/sieve/renderer.py) set file order.
+List each file once. Keep rules that use `stop` ahead of the matches they
+should suppress.
 
 For example, a restaurant booking gets a label and stays in the Inbox.
 
@@ -48,36 +48,32 @@ automatically.
 
 ## Local checks
 
+Run these commands from the repository root. The Python package and tests
+live in `fastmailctl/`. CI runs the offline suite and type checks on
+Python 3.14 and 3.15.
+
 ```sh
-prek run sieve-format --files $(find sieve -name '*.sieve')
-uv run --locked --project tools/fastmail-sync python tools/test_render_sieve.py
-uv run --script tools/format_sieve.py --check-render
-python tools/render_sieve.py | less
+mise install
+mise exec -- prek install
+mise exec -- prek run --all-files
+uv run --locked --directory fastmailctl pytest -m "not live"
+uv run --locked --directory fastmailctl ty check --error-on-warning
 ```
 
-The hook uses the pinned fastmail-sieve formatter and parser. Checks run
-locally without Fastmail credentials. The first run downloads dependencies.
+The `sieve-format` hook formats and parses changed Sieve files. The tests
+assemble both managed sections with example values and check syntax, rule
+order and mailbox IDs. These checks run without Fastmail credentials.
 
 ## Private variables
 
-The renderer generates native Sieve variables at the start of the middle
-section. Normal previews use example values. Use `--private` with these
-environment variables from a secret manager or an ignored `mise.local.toml`.
+Supply these values through a secret manager or an ignored `mise.local.toml`.
+The renderer sets both variables in memory at the start of the middle
+section.
 
 | Sieve variable | Environment variable |
 | --- | --- |
 | `${host}` | `SERVICE_EMAIL_HOST` |
 | `${rentAlias}` | `RENT_EMAIL_ALIAS` (local part only) |
-
-Use `python tools/render_sieve.py --section vars` to inspect just the
-preamble. To save a private copy locally, run the following from the repo root.
-
-```sh
-(umask 077 && python tools/render_sieve.py --section vars --private > vars.sieve)
-```
-
-The renderer generates the preamble in memory on every run. The ignored
-`vars.sieve` file is an optional export.
 
 Keep private output out of Git and CI logs.
 
@@ -106,24 +102,18 @@ writing. It checks for concurrent Sieve edits, verifies the resulting script,
 then removes approved labels. Run one apply at a time. The writes are separate,
 so review a fresh diff after any failure.
 
-## Preparing a Sieve migration
+### Managed sections
 
-The middle and bottom sections each need a pair of fastmail-sieve markers
-as standalone, top-level line comments.
-Until then, diff previews the proposed contents of each missing section and
-apply stops before any writes. Treat installing markers as a migration.
-The top section, UI rules and text outside the markers stay under Fastmail
-or manual control.
+Keep the fastmail-sieve start and end markers on standalone, top-level
+lines in the middle and bottom sections. Only the text between each pair
+is managed. If markers are missing, diff previews the proposed section
+and apply stops before writing.
 
-Back up the live script. Render the two sections separately with
-`--section middle` and `--section bottom`. Use the combined preview for
-review only.
-
-Compare the generated Fastmail script with the backup before enabling
-changes. Check that equivalent UI rules run only once and that Fastmail
-still supplies thread and spam state, required extensions and implicit
-Inbox delivery. Resolve the [muted Archive copy](README.md#how-delivery-works)
-before migrating expiring labels.
+Before installing markers on a new account, back up the script and UI
+rules. Check that equivalent rules run only once and that Fastmail still
+supplies thread and spam state, required extensions and implicit Inbox
+delivery. Review the [muted Archive copy](README.md#how-delivery-works)
+for expiring labels.
 
 Test the assembled result in Fastmail with overlapping matches, muted threads,
 spam, missing labels and both read and unread messages. Native address and
@@ -132,14 +122,121 @@ and word boundaries. The local parser checks syntax only.
 
 ## Changing labels
 
-Edit [mailboxes.toml](mailboxes.toml). Keep the label's ID when renaming or
-moving it. Set `parentId` to nest it under an existing label. Omitting
-`parentId` places it at the top level.
+Keep a label’s ID when changing its name, parent or sort order in
+[mailboxes.toml](mailboxes.toml). Omit the ID to create a label.
+Update affected Sieve paths in the same change.
 
-Update affected Sieve paths in the same change. For a new parent, save
-its assigned ID before adding children. Run the [combined commands](#reviewing-and-applying-changes)
-and commit the resulting configuration, including new IDs.
+```toml
+[[mailboxes]]
+name = "Receipts"
+sortOrder = 10
+id = "server-assigned-id"
 
-**Removing a label from the file proposes deletion and can delete mail.**
-Apply stops before writing unless you authorize each deletion by ID.
-See [deletion and concurrency](tools/fastmail-sync/README.md#deletion-and-concurrency).
+[[mailboxes]]
+name = "Coffee"
+parentId = "server-assigned-id"
+```
+
+This creates Coffee under Receipts. Set `parentId` to an existing parent ID
+to move a label. Omitting it puts the label at the top level. To add a new
+parent and children, apply the parent first and use its assigned ID in the
+next plan. The planner checks the final hierarchy for missing parents,
+cycles and duplicate sibling names.
+
+Omitting `sortOrder` leaves ordering unmanaged. An explicit `sortOrder = 0` resets
+ordering to the server's zero value. File order is preserved and does not control
+sidebar order.
+
+Commit the resulting configuration, including newly assigned IDs.
+
+### Deletion and concurrency
+
+A custom label missing from the file appears as a proposed deletion. The plan
+lists its ID and message count. **Deleting a label also deletes any message
+left without another mailbox.** A message may appear in several label counts.
+System mailboxes with a JMAP role are protected.
+
+Pass `--delete ID` for each approved deletion. For a plan that removes
+labels A and B, run
+
+```sh
+mise run apply -- --delete A --delete B
+```
+
+The approved IDs must match the entire deletion set. A mismatch stops the
+whole apply before any file or server changes. An empty configuration also
+requires `mailboxes = []` and `--allow-empty`.
+
+Run one apply at a time. JMAP `ifInState` rejects stale plans. Batches can
+partially succeed. The tool reports each failure and leaves retries to the
+operator. The combined command checks the create/update and deletion
+batches separately against the server limit before writing. It blocks
+deletions when a Sieve destination depends on a variable.
+
+### Mailbox-only operations
+
+Use `fastmailctl mailboxes` for exports and independent label maintenance. Check
+Sieve references before deleting a label with this command. Supply a
+Fastmail API token with Email read/write access through `FASTMAIL_API_TOKEN`
+or `--token-stdin`.
+
+```sh
+uv run --locked --project fastmailctl fastmailctl mailboxes export
+uv run --locked --project fastmailctl fastmailctl mailboxes status
+uv run --locked --project fastmailctl fastmailctl mailboxes plan
+uv run --locked --project fastmailctl fastmailctl mailboxes apply --write
+```
+
+Compare the exported TOML with `mailboxes.toml` before the first apply.
+The plan shows a unified diff. Apply sends a single JMAP batch and verifies
+the result against the configuration.
+
+`--write` inserts assigned IDs into the original TOML while preserving comments,
+formatting, and entry order. New or adopted mailboxes require this option. Writes
+are atomic and reject concurrent file edits. Successful creation IDs are written
+even when other operations in the batch fail. A rerun can adopt an ID-less entry
+only when its parent, name and managed properties match one unclaimed mailbox.
+Uncertain matches fail for manual review. This recovery cannot distinguish an
+unrelated, identically configured mailbox from a prior successful creation.
+
+## Using the Python API
+
+The package uses fastmail-sieve for the shared session, jmapc for JMAP
+methods and tomlkit for TOML. jmapc is GPL-3.0 licensed.
+
+Run scripts from the repository root with `uv run --project fastmailctl`
+and pass the root to `Controller.connect`. The CLI uses the same plan and reports.
+
+```python
+from pathlib import Path
+
+from fastmailctl import Controller
+from fastmailctl.report import format_reports
+
+client = Controller.connect(Path.cwd())
+plan = client.plan()
+print(format_reports(plan.reports(), brief=False))
+```
+
+Use `brief=True` for status. Keep the plan in memory because it contains the
+private script. Only the reports are intended for display. After review, call
+`client.apply(plan)` on the same connection. For approved deletions, pass the
+exact set as `delete_ids=frozenset({"A", "B"})`.
+
+Each domain builds its own plan and returns public `Report` values. The
+[coordinator](fastmailctl/src/fastmailctl/controller.py) orders their changes.
+Preview reports flag paths awaiting an ID even when the rule text already
+matches.
+
+## Live integration tests
+
+To test mailbox changes against Fastmail, set `FASTMAIL_API_TOKEN` and run
+
+```sh
+uv run --locked --directory fastmailctl pytest tests/test_live.py --live --tb=no
+```
+
+The tests create temporary labels with random names, exercise create/rename/order/ID
+writeback/recovery/delete, and verify existing mailbox metadata remains unchanged.
+The destructive planner receives only test-owned mailboxes. Cleanup refuses to
+delete a test mailbox containing messages. No message bodies are read or sent.

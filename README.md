@@ -8,8 +8,9 @@ Fastmail manages retention. Under **05 Notifications**, GitHub Actions
 expires after one day and One-Time Codes after two. Pinned messages are
 exempt. Mail with another label survives when the expiring label is removed.
 
-Use `mise run status` and `mise run diff` to review labels and Sieve rules
-together. See [the setup and migration guide](CONTRIBUTING.md#reviewing-and-applying-changes)
+[fastmailctl](fastmailctl/) manages labels and Sieve rules together. From
+the repository root, use `mise run status` and `mise run diff` to review
+changes. See [the setup and deployment guide](CONTRIBUTING.md#reviewing-and-applying-changes)
 before running `mise run apply`.
 
 ## Find a filter
@@ -26,8 +27,7 @@ before running `mise run apply`.
 
 ## How delivery works
 
-Fastmail still runs the live filters. The proposed configuration uses two
-custom Sieve sections around Fastmail’s built-in delivery logic.
+Fastmail runs two managed Sieve sections around its built-in delivery logic.
 
 1. The middle section sets private variables and labels flights. It archives
    routine sign-ins and trashes Apple sound alerts before calendar processing.

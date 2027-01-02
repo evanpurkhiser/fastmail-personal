@@ -55,6 +55,6 @@ repo = "local"
 id = "sieve-format"
 name = "Format and check Sieve"
 language = "system"
-entry = "uv run --script tools/format_sieve.py"
+entry = "uv run --locked --project fastmailctl python -m fastmailctl.sieve.format"
 files = '^sieve/.*\.sieve$'
 priority = 11
