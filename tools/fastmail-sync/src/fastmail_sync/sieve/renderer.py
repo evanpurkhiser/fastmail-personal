@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from itertools import takewhile
 from pathlib import Path
 
-from .lexer import Token, literal, tokens
+from .lexer import Token, literal, replace_tokens, tokens
 
 HOST = "example.invalid"
 RENT = "rent"
@@ -68,9 +68,8 @@ class Fragment:
 
 def destinations(source: bytes) -> Iterator[Token]:
     """The last argument of fileinto is its mailbox, after any tagged arguments."""
-    code = (
-        t for t in tokens(source) if t.kind not in {"hash_comment", "bracket_comment"}
-    )
+    code = (token for token in tokens(source) if not token.comment)
+
     for token in code:
         if token.kind != "identifier" or token.value.lower() != b"fileinto":
             continue
@@ -88,25 +87,22 @@ def destinations(source: bytes) -> Iterator[Token]:
 def bind_labels(source: str, ids: Mapping[str, str | None]) -> Fragment:
     pending = set[str]()
     data = source.encode()
-    output = bytearray()
-    cursor = 0
 
-    for target in destinations(data):
-        path = literal(target.value.decode())
-        if not path.startswith("INBOX."):
-            continue
+    def edits() -> Iterator[tuple[Token, bytes]]:
+        for target in destinations(data):
+            path = literal(target.value.decode())
+            if not path.startswith("INBOX."):
+                continue
 
-        if path not in ids:
-            raise ValueError(f"Unknown mailbox: {path}")
+            if path not in ids:
+                raise ValueError(f"Unknown mailbox: {path}")
 
-        key = ids[path]
-        if key is None:
-            pending.add(path)
-            continue
+            key = ids[path]
+            if key is None:
+                pending.add(path)
+                continue
 
-        output.extend(data[cursor : target.start])
-        output.extend(f':mailboxid "{key}" '.encode())
-        cursor = target.start
+            yield target, f':mailboxid "{key}" '.encode() + target.value
 
-    output.extend(data[cursor:])
-    return Fragment(output.decode(), frozenset(pending))
+    text = replace_tokens(data, edits())
+    return Fragment(text, frozenset(pending))

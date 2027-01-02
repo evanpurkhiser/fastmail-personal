@@ -96,8 +96,8 @@ mise run apply
 
 Both labels and rules use the same session. Status summarizes mailbox changes
 and each Sieve section. Diff shows the proposed labels and managed rules,
-masking the two private assignments. If a live section cannot be parsed,
-the report hides its diff. Both commands are read-only.
+masking the two private assignments. If the parser cannot isolate private values
+confidently, the report hides the section’s diff. Both commands are read-only.
 
 Apply validates the assembled script with Fastmail, creates or moves labels
 and saves assigned IDs to `mailboxes.toml`. A new destination appears by
@@ -108,7 +108,8 @@ so review a fresh diff after any failure.
 
 ## Preparing a Sieve migration
 
-The middle and bottom sections each need a pair of fastmail-sieve markers.
+The middle and bottom sections each need a pair of fastmail-sieve markers
+as standalone, top-level line comments.
 Until then, diff previews the proposed contents of each missing section and
 apply stops before any writes. Treat installing markers as a migration.
 The top section, UI rules and text outside the markers stay under Fastmail

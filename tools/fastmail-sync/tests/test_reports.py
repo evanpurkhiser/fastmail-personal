@@ -38,3 +38,19 @@ def test_recovered_id_is_visible_without_a_remote_diff() -> None:
     view = report(changes)
     assert view.diff == ""
     assert "recover 1" in format_reports([view], brief=True)
+
+
+@pytest.mark.parametrize(
+    "comment", ['# set "host" "old.example";', '/* set "rentAlias" "old.example"; */']
+)
+def test_comment_with_private_assignment_hides_diff(comment: str) -> None:
+    view = Section("middle", comment, Fragment("keep;", frozenset()), "", True).report()
+    assert view.diff == ""
+    assert "Diff hidden" in format_reports([view], brief=False)
+
+
+def test_multiline_private_value_with_overlapping_tokens_is_masked() -> None:
+    live = 'set "rentAlias" "unit";\nset "host" text:\nold.example\n"unit"\n.\n;\n'
+    view = Section("middle", live, Fragment("keep;", frozenset()), "", True).report()
+    assert "old.example" not in repr(view)
+    assert "+keep;" in view.diff

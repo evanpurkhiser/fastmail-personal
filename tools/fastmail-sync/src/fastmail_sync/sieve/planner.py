@@ -9,7 +9,8 @@ from fastmail_sieve.sieve.script import (  # type: ignore[import-untyped]
 
 from ..errors import ErrorCode, SyncError
 from ..report import Report, compare
-from .inspect import private_values
+from .inspect import private_values, redact
+from .lexer import tokens
 from .renderer import Fragment, Source, bind_labels
 
 MIGRATION = "Sieve migration required. Review the managed sections in CONTRIBUTING.md."
@@ -33,7 +34,9 @@ class Section:
         notes = [f"Bind the assigned ID for {path}." for path in sorted(pending)]
         try:
             old, new = private_values(self.before), private_values(after)
-        except SyncError:
+            private = frozenset(value.encode() for value in (*old, *new))
+            before, after = redact(self.before, private), redact(after, private)
+        except SyncError, ValueError:
             notes.append(
                 "Diff hidden because private assignments could not be checked."
             )
@@ -41,12 +44,6 @@ class Section:
 
         if old != new:
             notes.append("Private variables changed (values hidden).")
-
-        # Mask both versions on both sides, including any repeated literals.
-        before = self.before
-        for token in (*old, *new):
-            before = before.replace(token, '"<private>"')
-            after = after.replace(token, '"<private>"')
 
         diff = compare(before, after, f"fastmail/{self.name}", f"sieve/{self.name}")
         return Report(title, "changed.", diff, tuple(notes))
@@ -71,16 +68,41 @@ class SievePlan:
         return middle, bottom
 
 
+def active_markers(block: str) -> tuple[str, ...]:
+    """Only standalone, top-level line comments delimit managed Sieve."""
+    data = block.encode()
+    depth = 0
+    markers = []
+    for token in tokens(data):
+        if token.kind == "left_cbracket":
+            depth += 1
+        elif token.kind == "right_cbracket":
+            depth -= 1
+
+        value = token.value.decode()
+        if not mentions_marker(value):
+            continue
+
+        at_start = token.start == 0 or data[token.start - 1] == ord("\n")
+        if depth or not at_start or token.kind != "hash_comment":
+            raise SyncError(ErrorCode.CONFIG, "Inactive Sieve marker.")
+
+        markers.append(value)
+
+    return tuple(markers)
+
+
 def section(name: str, block: str, desired: Fragment) -> Section:
     if mentions_marker(desired.text) or check_file(name, desired.text):
         raise SyncError(
             ErrorCode.CONFIG, f"Invalid {name} Sieve. Run the local checks."
         )
 
-    markers = [line for line in block.split("\n") if mentions_marker(line)]
-    if not markers:
+    if not mentions_marker(block):
         return Section(name, "", desired, block, False)
-    if tuple(markers) not in MARKER_PAIRS:
+
+    markers = active_markers(block)
+    if markers not in MARKER_PAIRS:
         raise SyncError(ErrorCode.CONFIG, f"Ambiguous {name} Sieve markers.")
 
     # Preserve everything outside the markers, including surrounding whitespace.

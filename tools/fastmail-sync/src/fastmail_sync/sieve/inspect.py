@@ -9,7 +9,7 @@ from fastmail_sieve.sieve.lint import (  # type: ignore[import-untyped]
 )
 
 from ..errors import ErrorCode, SyncError
-from .lexer import literal
+from .lexer import Token, literal, replace_tokens, tokens
 
 
 class Command(Protocol):
@@ -49,6 +49,29 @@ def private_values(text: str) -> tuple[str, ...]:
             values.append(value)
 
     return tuple(values)
+
+
+def redact(text: str, private: frozenset[bytes]) -> str:
+    data = text.encode()
+
+    def edits() -> Iterator[tuple[Token, bytes]]:
+        for token in tokens(data):
+            if token.comment:
+                # Disabled assignments are absent from the parsed command tree.
+                comment = token.value.lower().replace(b"\\", b"")
+                if (
+                    b'"host"' in comment
+                    or b'"rentalias"' in comment
+                    or any(value in token.value for value in private)
+                ):
+                    raise SyncError(
+                        ErrorCode.CONFIG, "Possible private assignment in a comment."
+                    )
+
+            if token.value in private:
+                yield token, b'"<private>"'
+
+    return replace_tokens(data, edits())
 
 
 def check_destinations(text: str, removed: dict[str, str]) -> None:

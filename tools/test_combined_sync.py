@@ -329,3 +329,12 @@ def test_stale_plan_cannot_write_recovered_ids(server, tmp_path):
         client.apply(plan)
     assert load(tmp_path / "mailboxes.toml").specs[0].id is None
     assert not server.writes
+
+
+@pytest.mark.parametrize(
+    "wrapper", ["/*\n%s*/", 'set "example" text:\n%s.\n;', "if false {\n%s}"]
+)
+def test_inactive_markers_block_apply(server, wrapper):
+    server.script["sieveAtEnd"] = wrapper % managed_block("keep;")
+    assert cli.main(["apply"]) == 1
+    assert not server.writes
